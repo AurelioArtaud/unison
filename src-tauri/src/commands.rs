@@ -271,3 +271,25 @@ pub async fn palette(s: State<'_, AppState>, url: String) -> R<crate::palette::P
     c.insert(url, p.clone());
     Ok(p)
 }
+
+// ---- ensemble ----
+
+#[tauri::command]
+pub async fn together_host(s: State<'_, AppState>) -> R<String> {
+    unison_session::host_start(&s.ctl).await.map(|i| i.to_uri())
+}
+
+#[tauri::command]
+pub async fn together_join(s: State<'_, AppState>, uri: String) -> R<()> {
+    unison_session::join(&s.ctl, &uri).await
+}
+
+#[tauri::command]
+pub fn together_leave(s: State<'_, AppState>) {
+    unison_session::leave(&s.ctl);
+}
+
+#[tauri::command]
+pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus {
+    unison_session::together_status(&s.ctl)
+}

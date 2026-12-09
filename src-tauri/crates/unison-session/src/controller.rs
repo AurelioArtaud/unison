@@ -34,7 +34,7 @@ pub enum Role {
     Guest,
 }
 
-pub(crate) struct State {
+pub struct State {
     pub snap: SessionSnapshot,
     pub role: Role,
     pub me: Member,
@@ -55,7 +55,7 @@ pub(crate) struct State {
 
 #[derive(Clone)]
 pub struct Controller {
-    pub(crate) st: Arc<Mutex<State>>,
+    pub st: Arc<Mutex<State>>,
     pub engine: Arc<Engine>,
     pub logic: Arc<SessionLogic>,
     pub ui: UiSink,
@@ -63,7 +63,7 @@ pub struct Controller {
     pub resolver: Resolver,
     pub lib: Arc<Library>,
     pub rt: tokio::runtime::Handle,
-    pub(crate) net: Arc<Mutex<Option<crate::together::Link>>>,
+    pub net: Arc<Mutex<Option<crate::together::Link>>>,
 }
 
 pub struct Config {
@@ -220,14 +220,14 @@ impl Controller {
         self.publish(snap);
     }
 
-    pub(crate) fn publish(&self, snap: SessionSnapshot) {
+    pub fn publish(&self, snap: SessionSnapshot) {
         crate::together::broadcast(self, &snap);
         (self.ui)(UiEvent::State { snapshot: snap });
         self.reconcile();
     }
 
     /// Remplace l'état (reçu de l'hôte) côté invité.
-    pub(crate) fn adopt(&self, snap: SessionSnapshot) {
+    pub fn adopt(&self, snap: SessionSnapshot) {
         {
             let mut st = self.st.lock().unwrap();
             if snap.version < st.snap.version && snap.session_id == st.snap.session_id {

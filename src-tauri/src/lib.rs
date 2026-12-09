@@ -106,6 +106,10 @@ pub fn run() {
             commands::search_library,
             commands::home_shortcuts,
             commands::palette,
+            commands::together_host,
+            commands::together_join,
+            commands::together_leave,
+            commands::together_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
