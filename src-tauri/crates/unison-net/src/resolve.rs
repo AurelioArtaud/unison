@@ -1,0 +1,127 @@
+use crate::innertube::{NetError, Result};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+const EXPIRY_MARGIN_MS: i64 = 10 * 60 * 1000;
+const DEFAULT_LIFETIME_MS: i64 = 5 * 60 * 60 * 1000;
+
+#[derive(Debug, Clone)]
+pub struct ResolvedStream {
+    pub video_id: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub itag: String,
+    pub codec: String,
+    pub ext: String,
+    pub expires_at_ms: i64,
+    pub content_length: Option<u64>,
+    pub loudness_db: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct YtDlpOut {
+    url: String,
+    #[serde(default)]
+    format_id: String,
+    #[serde(default)]
+    acodec: String,
+    #[serde(default)]
+    ext: String,
+    #[serde(default)]
+    filesize: Option<u64>,
+    #[serde(default)]
+    filesize_approx: Option<f64>,
+    #[serde(default)]
+    http_headers: HashMap<String, String>,
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn expiry_of(url: &str) -> i64 {
+    url.split(['?', '&'])
+        .find_map(|p| p.strip_prefix("expire="))
+        .and_then(|v| v.parse::<i64>().ok())
+        .map(|s| s * 1000)
+        .unwrap_or_else(|| now_ms() + DEFAULT_LIFETIME_MS)
+}
+
+#[derive(Clone)]
+pub struct Resolver {
+    bin: String,
+    cookies: Option<String>,
+    cache: Arc<Mutex<HashMap<String, ResolvedStream>>>,
+    locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+}
+
+impl Resolver {
+    pub fn new(bin: impl Into<String>) -> Self {
+        Self { bin: bin.into(), cookies: None, cache: Default::default(), locks: Default::default() }
+    }
+
+    pub fn with_cookies_file(mut self, path: Option<String>) -> Self {
+        self.cookies = path;
+        self
+    }
+
+    pub async fn invalidate(&self, video_id: &str) {
+        self.cache.lock().await.remove(video_id);
+    }
+
+    pub async fn resolve(&self, video_id: &str) -> Result<ResolvedStream> {
+        if let Some(s) = self.cached(video_id).await {
+            return Ok(s);
+        }
+        let lock = self.locks.lock().await.entry(video_id.to_string()).or_default().clone();
+        let _g = lock.lock().await;
+        if let Some(s) = self.cached(video_id).await {
+            return Ok(s);
+        }
+        let s = self.extract(video_id).await?;
+        let mut c = self.cache.lock().await;
+        c.insert(video_id.to_string(), s.clone());
+        if c.len() > 64 {
+            let t = now_ms();
+            c.retain(|_, v| v.expires_at_ms > t);
+        }
+        Ok(s)
+    }
+
+    async fn cached(&self, id: &str) -> Option<ResolvedStream> {
+        self.cache.lock().await.get(id).filter(|s| s.expires_at_ms - now_ms() > EXPIRY_MARGIN_MS).cloned()
+    }
+
+    async fn extract(&self, video_id: &str) -> Result<ResolvedStream> {
+        let mut cmd = tokio::process::Command::new(&self.bin);
+        cmd.args(["-J", "--no-playlist", "--no-warnings", "--no-cache-dir", "-f", "140/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]"]);
+        if let Some(c) = &self.cookies {
+            cmd.args(["--cookies", c]);
+        }
+        cmd.arg(format!("https://music.youtube.com/watch?v={video_id}"));
+        cmd.kill_on_drop(true);
+        let out = tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output())
+            .await
+            .map_err(|_| NetError::Other("yt-dlp : délai dépassé".into()))?
+            .map_err(|e| NetError::Other(format!("yt-dlp introuvable ({e})")))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let line = err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("échec");
+            return Err(NetError::Other(format!("yt-dlp : {line}")));
+        }
+        let o: YtDlpOut = serde_json::from_slice(&out.stdout)?;
+        Ok(ResolvedStream {
+            video_id: video_id.into(),
+            expires_at_ms: expiry_of(&o.url),
+            content_length: o.filesize.or(o.filesize_approx.map(|f| f as u64)),
+            headers: o.http_headers.into_iter().collect(),
+            url: o.url,
+            itag: o.format_id,
+            codec: o.acodec,
+            ext: o.ext,
+            loudness_db: None,
+        })
+    }
+}

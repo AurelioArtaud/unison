@@ -23,3 +23,14 @@ async fn live_catalog() {
     let sugg = yt.suggestions("dafu").await.unwrap();
     println!("{sugg:?}");
 }
+
+#[tokio::test]
+#[ignore = "réseau"]
+async fn live_resolve() {
+    let r = unison_net::resolve::Resolver::new("yt-dlp");
+    let s = r.resolve("Jb6gcoR266U").await.unwrap();
+    println!("{} {} {:?} exp={}", s.itag, s.codec, s.content_length, s.expires_at_ms);
+    assert_eq!(s.itag, "140");
+    let again = r.resolve("Jb6gcoR266U").await.unwrap();
+    assert_eq!(again.url, s.url);
+}
