@@ -53,18 +53,24 @@ fn expiry_of(url: &str) -> i64 {
 pub struct Resolver {
     bin: String,
     cookies: Option<String>,
+    browser: Arc<std::sync::Mutex<Option<String>>>,
     cache: Arc<Mutex<HashMap<String, ResolvedStream>>>,
     locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
 }
 
 impl Resolver {
     pub fn new(bin: impl Into<String>) -> Self {
-        Self { bin: bin.into(), cookies: None, cache: Default::default(), locks: Default::default() }
+        Self { bin: bin.into(), cookies: None, browser: Default::default(), cache: Default::default(), locks: Default::default() }
     }
 
     pub fn with_cookies_file(mut self, path: Option<String>) -> Self {
         self.cookies = path;
         self
+    }
+
+    /// Navigateur dont yt-dlp peut lire les cookies, utilisé seulement pour les titres réservés aux adultes.
+    pub fn set_cookies_browser(&self, name: Option<String>) {
+        *self.browser.lock().unwrap() = name.filter(|n| !n.trim().is_empty());
     }
 
     pub async fn invalidate(&self, video_id: &str) {
@@ -80,7 +86,20 @@ impl Resolver {
         if let Some(s) = self.cached(video_id).await {
             return Ok(s);
         }
-        let s = self.extract(video_id).await?;
+        let s = match self.extract(video_id, None).await {
+            Ok(s) => s,
+            Err(e) => {
+                let browser = self.browser.lock().unwrap().clone();
+                let gated = {
+                    let m = e.to_string().to_lowercase();
+                    m.contains("age") || m.contains("sign in") || m.contains("confirm your age")
+                };
+                match (browser, gated) {
+                    (Some(b), true) => self.extract(video_id, Some(b)).await?,
+                    _ => return Err(e),
+                }
+            }
+        };
         let mut c = self.cache.lock().await;
         c.insert(video_id.to_string(), s.clone());
         if c.len() > 64 {
@@ -94,9 +113,12 @@ impl Resolver {
         self.cache.lock().await.get(id).filter(|s| s.expires_at_ms - now_ms() > EXPIRY_MARGIN_MS).cloned()
     }
 
-    async fn extract(&self, video_id: &str) -> Result<ResolvedStream> {
+    async fn extract(&self, video_id: &str, browser: Option<String>) -> Result<ResolvedStream> {
         let mut cmd = tokio::process::Command::new(&self.bin);
         cmd.args(["-J", "--no-playlist", "--no-warnings", "--no-cache-dir", "-f", "140/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]"]);
+        if let Some(b) = &browser {
+            cmd.args(["--cookies-from-browser", b]);
+        }
         if let Some(c) = &self.cookies {
             cmd.args(["--cookies", c]);
         }

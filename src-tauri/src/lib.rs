@@ -66,11 +66,22 @@ pub fn run() {
             if let Some(m) = mpris::Mpris::new(ctl.clone()) {
                 let _ = mpris.set(m);
             }
+            ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
+            build_tray(app.handle(), ctl.clone())?;
             app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
+        })
+        .on_window_event(|w, ev| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                let keep = w.try_state::<AppState>().map(|s| s.settings.get().tray).unwrap_or(false);
+                if keep {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::search,
@@ -115,6 +126,7 @@ pub fn run() {
             commands::home_shortcuts,
             commands::palette,
             commands::home_personal,
+            commands::set_tray_and_cookies,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
@@ -127,4 +139,48 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use unison_core::protocol::Cmd;
+    let show = MenuItemBuilder::with_id("show", "Afficher Unison").build(app)?;
+    let toggle = MenuItemBuilder::with_id("toggle", "Lecture / Pause").build(app)?;
+    let next = MenuItemBuilder::with_id("next", "Suivant").build(app)?;
+    let prev = MenuItemBuilder::with_id("prev", "Précédent").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app)?;
+    let menu = MenuBuilder::new(app).items(&[&show, &toggle, &prev, &next]).separator().item(&quit).build()?;
+    let reveal = |app: &tauri::AppHandle| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    };
+    let mut b = TrayIconBuilder::with_id("unison").tooltip("Unison").menu(&menu).show_menu_on_left_click(false);
+    if let Some(icon) = app.default_window_icon() {
+        b = b.icon(icon.clone());
+    }
+    b.on_menu_event(move |app, ev| match ev.id().as_ref() {
+        "show" => reveal(app),
+        "toggle" => {
+            let playing = ctl.snapshot().anchor.playing;
+            ctl.dispatch(if playing { Cmd::Pause } else { Cmd::Resume });
+        }
+        "next" => ctl.dispatch(Cmd::Skip),
+        "prev" => ctl.dispatch(Cmd::Previous),
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .on_tray_icon_event(|tray, ev| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+            if let Some(w) = tray.app_handle().get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+    })
+    .build(app)?;
+    Ok(())
 }

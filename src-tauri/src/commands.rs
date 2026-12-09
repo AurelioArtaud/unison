@@ -434,3 +434,12 @@ pub async fn home_personal(s: State<'_, AppState>) -> R<Personal> {
     *s.personal.lock().unwrap() = Some((std::time::Instant::now(), p.clone()));
     Ok(p)
 }
+
+#[tauri::command]
+pub fn set_tray_and_cookies(s: State<'_, AppState>, tray: bool, browser: String) -> Settings {
+    s.ctl.resolver.set_cookies_browser(Some(browser.clone()));
+    s.settings.update(|c| {
+        c.tray = tray;
+        c.yt_cookies_browser = browser;
+    })
+}

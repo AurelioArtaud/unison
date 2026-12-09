@@ -66,3 +66,5 @@ export const setDiscord = (enabled: boolean, appId: string) => invoke<Settings>(
 
 export interface Personal { forYou: Track[]; discover: Track[]; similarArtists: YtItem[]; mostPlayed: Track[] }
 export const homePersonal = () => invoke<Personal>("home_personal");
+
+export const setTrayAndCookies = (tray: boolean, browser: string) => invoke<Settings>("set_tray_and_cookies", { tray, browser });

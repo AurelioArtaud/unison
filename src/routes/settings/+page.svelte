@@ -13,7 +13,9 @@
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
   let appId = $state("");
-  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; });
+  let browser = $state("");
+  const browsers = ["", "firefox", "chrome", "chromium", "brave", "vivaldi", "edge"];
+  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; browser = s.ytCookiesBrowser; });
 
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -23,6 +25,8 @@
     catch (err) { player.toast(String(err)); }
     importing = false;
   }
+
+  async function sys(tray: boolean) { s = await api.setTrayAndCookies(tray, browser); }
 
   async function discord(enabled: boolean) { s = await api.setDiscord(enabled, appId); }
 
@@ -76,8 +80,15 @@
     </section>
 
     <section class="card glass">
+      <h2>Système</h2>
+      <label class="toggle"><input type="checkbox" checked={s.tray} onchange={(e) => sys(e.currentTarget.checked)} /><span class="sw"></span>Garder Unison dans la zone de notification à la fermeture</label>
+    </section>
+
+    <section class="card glass">
       <h2>Sources audio</h2>
       <p class="muted">Les flux YouTube Music sont résolus avec <code>yt-dlp</code>. Garde-le à jour s'il arrête de fonctionner.</p>
+      <p class="muted">Titres réservés aux adultes : yt-dlp peut utiliser les cookies de ton navigateur, uniquement quand un titre l'exige.</p>
+      <div class="chips">{#each browsers as b}<button class="chip" class:active={browser === b} onclick={() => { browser = b; sys(s!.tray); }}>{b || "Aucun"}</button>{/each}</div>
       <div class="kv"><span class="muted">Commande</span><code>{s.ytDlp}</code></div>
     </section>
 
@@ -98,5 +109,6 @@
   .file { margin-top: 12px; cursor: pointer; } .file.busy { opacity: 0.6; pointer-events: none; } .rep { margin-top: 14px; } details { margin-top: 8px; } details ul { margin: 8px 0 0 18px; font-size: 13px; user-select: text; }
   .toggle { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-weight: 650; cursor: pointer; } .toggle input { display: none; }
   .sw { width: 42px; height: 25px; border-radius: 999px; background: var(--surface-3); position: relative; transition: background 0.25s; } .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: transform 0.3s var(--ease); } input:checked + .sw { background: var(--c1); } input:checked + .sw::after { transform: translateX(17px); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
   .kv { display: flex; gap: 14px; align-items: center; }
 </style>
