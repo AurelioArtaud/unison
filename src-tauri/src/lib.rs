@@ -1,4 +1,5 @@
 mod commands;
+mod palette;
 mod settings;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ pub struct AppState {
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
     pub settings: settings::Store,
+    pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -45,7 +47,7 @@ pub fn run() {
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
-            app.manage(AppState { ctl, lib, lyrics, settings: store });
+            app.manage(AppState { ctl, lib, lyrics, settings: store, palettes: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -89,6 +91,7 @@ pub fn run() {
             commands::clear_history,
             commands::search_library,
             commands::home_shortcuts,
+            commands::palette,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

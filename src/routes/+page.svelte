@@ -1,156 +1,126 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
+  import { Play, Shuffle, Heart, ListMusic, Disc3, Mic2 } from "@lucide/svelte";
+  import * as api from "$lib/api";
+  import { player } from "$lib/player.svelte";
+  import Shelf from "$lib/components/Shelf.svelte";
+  import Card from "$lib/components/Card.svelte";
+  import Cover from "$lib/components/Cover.svelte";
+  import { greeting, itemHref, songs, toTrack } from "$lib/nav";
+  import type { HistoryEntry, PlayContext, Section, Track, YtItem } from "$lib/types";
 
-  let name = $state("");
-  let greetMsg = $state("");
+  let sections = $state<Section[]>([]);
+  let shortcuts = $state<PlayContext[]>([]);
+  let recent = $state<HistoryEntry[]>([]);
+  let loading = $state(true);
+  let error = $state("");
 
-  async function greet(event: Event) {
-    event.preventDefault();
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    greetMsg = await invoke("greet", { name });
+  onMount(async () => {
+    api.homeShortcuts().then((s) => (shortcuts = s.items)).catch(() => {});
+    api.history(24).then((h) => (recent = h)).catch(() => {});
+    try { sections = await api.home(); } catch (e) { error = String(e); }
+    loading = false;
+  });
+
+  function href(c: PlayContext) {
+    if (c.key === "fav") return "/library/favorites";
+    if (c.key.startsWith("p:")) return `/playlist/${c.key.slice(2)}`;
+    if (c.key.startsWith("c:")) return `/collection/${encodeURIComponent(c.key.slice(2))}`;
+    if (c.key.startsWith("a:")) return `/artist/${encodeURIComponent(c.key.slice(2))}`;
+    return "/";
   }
+
+  async function playContext(c: PlayContext, e: Event) {
+    e.preventDefault();
+    if (c.key === "fav") { const t = await api.favorites(); if (t.length) player.play(t, 0, false, c); }
+    else if (c.key.startsWith("p:")) { const t = (await api.playlistTracks(+c.key.slice(2))).map((r) => r.track); if (t.length) player.play(t, 0, false, c); }
+    else if (c.key.startsWith("c:")) { const p = await api.collection(c.key.slice(2)); if (p.tracks.length) player.play(p.tracks, 0, false, c); }
+  }
+
+  const quick = (items: YtItem[]) => items.length > 0 && items.every((i) => i.type === "song");
+  const key = (c: PlayContext) => c.kind === "favorites" ? Heart : c.kind === "playlist" ? ListMusic : c.kind === "artist" ? Mic2 : Disc3;
+  const recentTracks = $derived(recent.map((r) => r.track).filter((t, i, a) => a.findIndex((x) => x.id === t.id) === i));
 </script>
 
-<main class="container">
-  <h1>Welcome to Tauri + Svelte</h1>
-
-  <div class="row">
-    <a href="https://vite.dev" target="_blank">
-      <img src="/vite.svg" class="logo vite" alt="Vite Logo" />
-    </a>
-    <a href="https://tauri.app" target="_blank">
-      <img src="/tauri.svg" class="logo tauri" alt="Tauri Logo" />
-    </a>
-    <a href="https://svelte.dev" target="_blank">
-      <img src="/svelte.svg" class="logo svelte-kit" alt="SvelteKit Logo" />
-    </a>
+<div class="page">
+  <div class="page-head">
+    <div>
+      <div class="kicker muted">{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</div>
+      <h1>{greeting()}.</h1>
+    </div>
   </div>
-  <p>Click on the Tauri, Vite, and SvelteKit logos to learn more.</p>
 
-  <form class="row" onsubmit={greet}>
-    <input id="greet-input" placeholder="Enter a name..." bind:value={name} />
-    <button type="submit">Greet</button>
-  </form>
-  <p>{greetMsg}</p>
-</main>
+  {#if shortcuts.length}
+    <div class="shortcuts">
+      {#each shortcuts as c, i (c.key)}
+        {@const Icon = key(c)}
+        <a class="sc enter" style="animation-delay:{i * 40}ms" href={href(c)}>
+          {#if c.thumbnail}<Cover src={c.thumbnail} size={64} radius={0} />{:else}<div class="ico"><Icon size={26} /></div>{/if}
+          <span class="n clamp2">{c.title}</span>
+          <button class="go" aria-label="Lire" onclick={(e) => playContext(c, e)}><Play size={18} fill="currentColor" /></button>
+        </a>
+      {/each}
+    </div>
+  {/if}
+
+  {#if recentTracks.length}
+    <Shelf title="Réécouter">
+      {#each recentTracks.slice(0, 16) as t (t.id)}
+        <Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(recentTracks, recentTracks.indexOf(t))} onclick={() => player.play(recentTracks, recentTracks.indexOf(t))} />
+      {/each}
+    </Shelf>
+  {/if}
+
+  {#if loading}
+    <div class="skeletons">{#each Array(6) as _}<div class="sk"></div>{/each}</div>
+  {:else if error}
+    <div class="err glass">Impossible de charger l'accueil YouTube Music.<br /><span class="muted">{error}</span></div>
+  {/if}
+
+  {#each sections as s (s.title)}
+    {#if quick(s.items)}
+      {@const tr = songs(s.items)}
+      <section class="section">
+        <div class="section-head"><h2>{s.title}</h2></div>
+        <div class="quickgrid">
+          {#each tr.slice(0, 12) as t, i (t.id)}
+            <button class="q" onclick={() => player.play(tr, i)}>
+              <Cover src={t.cover} size={52} radius={10} />
+              <span class="qi"><span class="ellipsis b">{t.title}</span><span class="ellipsis muted s">{t.artist}</span></span>
+            </button>
+          {/each}
+        </div>
+      </section>
+    {:else}
+      <Shelf title={s.title}>
+        {#each s.items as it, i (it.type + (it.type === "song" ? it.id : it.browseId) + i)}
+          {#if it.type === "song"}
+            {@const tr = songs(s.items)}
+            <Card title={it.title} subtitle={it.artist} image={it.cover} onclick={() => player.play(tr, tr.findIndex((x) => x.id === it.id))} onplay={() => player.play(tr, tr.findIndex((x) => x.id === it.id))} />
+          {:else}
+            <Card title={it.title} subtitle={it.subtitle} image={it.thumbnail} href={itemHref(it)} round={it.type === "artist"} />
+          {/if}
+        {/each}
+      </Shelf>
+    {/if}
+  {/each}
+</div>
 
 <style>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
-
-.logo.svelte-kit:hover {
-  filter: drop-shadow(0 0 2em #ff3e00);
-}
-
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-.container {
-  margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
-}
-
-input,
-button {
-  outline: none;
-}
-
-#greet-input {
-  margin-right: 5px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
-  }
-
-  a:hover {
-    color: #24c8db;
-  }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
-  }
-}
-
+  .kicker { font-size: 13px; font-weight: 650; text-transform: capitalize; margin-bottom: 4px; }
+  h1 { font-size: 44px; background: linear-gradient(135deg, #fff, color-mix(in srgb, var(--c1) 60%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .sc { position: relative; display: flex; align-items: center; gap: 14px; height: 64px; padding-right: 14px; border-radius: 14px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); transition: background 0.25s, transform 0.3s var(--ease); }
+  .sc:hover { background: var(--surface-3); transform: translateY(-2px); }
+  .sc :global(.cover) { flex-shrink: 0; }
+  .ico { width: 64px; height: 64px; display: grid; place-items: center; background: linear-gradient(135deg, var(--c1), var(--c2)); color: #fff; flex-shrink: 0; }
+  .n { font-weight: 700; flex: 1; }
+  .go { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--c1); box-shadow: 0 6px 18px -4px var(--c1); opacity: 0; transform: translateX(8px); transition: all 0.3s var(--ease); flex-shrink: 0; }
+  .sc:hover .go { opacity: 1; transform: none; }
+  .quickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-flow: row; gap: 4px 20px; }
+  .q { display: flex; align-items: center; gap: 14px; padding: 7px 10px; border-radius: 14px; text-align: left; transition: background 0.2s; min-width: 0; }
+  .q:hover { background: var(--surface-2); } .qi { display: flex; flex-direction: column; min-width: 0; } .b { font-weight: 650; } .s { font-size: 13px; }
+  .skeletons { display: flex; gap: 22px; margin-top: 40px; } .sk { width: 176px; height: 220px; border-radius: 18px; background: linear-gradient(110deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%); background-size: 200% 100%; animation: sh 1.4s linear infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .err { margin-top: 40px; padding: 24px; border-radius: 18px; }
 </style>

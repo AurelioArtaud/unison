@@ -250,3 +250,24 @@ pub fn home_shortcuts(s: State<'_, AppState>) -> R<Shortcuts> {
         .collect();
     Ok(Shortcuts { items: frecency::shortcuts(&rows, &cold, now, 7, 2) })
 }
+
+#[tauri::command]
+pub async fn palette(s: State<'_, AppState>, url: String) -> R<crate::palette::Palette> {
+    if let Some(p) = s.palettes.lock().unwrap().get(&url) {
+        return Ok(p.clone());
+    }
+    if !url.starts_with("https://") {
+        return Err("adresse invalide".into());
+    }
+    let bytes = s.ctl.yt.http().get(&url).send().await.map_err(e)?.error_for_status().map_err(e)?.bytes().await.map_err(e)?;
+    if bytes.len() > 6 * 1024 * 1024 {
+        return Err("image trop grande".into());
+    }
+    let p = crate::palette::from_bytes(&bytes).ok_or("image illisible")?;
+    let mut c = s.palettes.lock().unwrap();
+    if c.len() > 200 {
+        c.clear();
+    }
+    c.insert(url, p.clone());
+    Ok(p)
+}

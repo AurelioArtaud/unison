@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "unison-linux",
+  "productName": "Unison",
   "version": "0.1.0",
   "identifier": "fr.lulu.unison",
   "build": {
@@ -12,9 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "unison-linux",
-        "width": 800,
-        "height": 600
+        "title": "Unison",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "dragDropEnabled": false,
+        "center": true
       }
     ],
     "security": {

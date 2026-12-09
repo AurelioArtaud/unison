@@ -32,6 +32,7 @@ unison-session = { path = "crates/unison-session" }
 unison-library = { path = "crates/unison-library" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 rand = "0.9"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
