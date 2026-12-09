@@ -29,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.lulu.unison.BuildConfig
 import fr.lulu.unison.R
+import fr.lulu.unison.wrapped.WrappedPeriod
+import fr.lulu.unison.wrapped.WrappedStats
 import fr.lulu.unison.apkshare.ApkSharer
 import fr.lulu.unison.data.AvatarColors
 import fr.lulu.unison.ui.AppViewModel
@@ -72,6 +76,7 @@ enum class SettingsPage(val route: String, val title: String) {
     Storage("stockage", "Téléchargements et stockage"),
     Appearance("apparence", "Apparence"),
     About("a-propos", "À propos"),
+    Developer("developpeur", "Développeur"),
     ;
 
     companion object {
@@ -88,6 +93,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val sources by vm.sources.collectAsStateWithLifecycle()
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
     val update by vm.updateState.collectAsStateWithLifecycle()
+    val devMode by vm.devMode.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Réglages", onBack = nav.back)
@@ -141,6 +147,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 RowDivider()
                 PageRow(SettingsPage.About, R.drawable.ic_info_line, "Version ${BuildConfig.VERSION_NAME}" +
                     if (update is UpdateState.Available) " · mise à jour disponible" else "")
+                if (devMode) {
+                    RowDivider()
+                    PageRow(SettingsPage.Developer, R.drawable.ic_info_line, "Outils de test")
+                }
             }
 
             Text(
@@ -167,6 +177,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
                 SettingsPage.Storage -> StoragePage(vm)
                 SettingsPage.Appearance -> AppearancePage(vm)
                 SettingsPage.About -> AboutPage(vm)
+                SettingsPage.Developer -> DeveloperPage(vm)
             }
         }
     }
@@ -276,10 +287,25 @@ private fun AboutPage(vm: AppViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val update by vm.updateState.collectAsStateWithLifecycle()
+    val devMode by vm.devMode.collectAsStateWithLifecycle()
+    var taps by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Unison ${BuildConfig.VERSION_NAME}", style = Type.Row, color = Ink.Primary)
+                Text(
+                    "Unison ${BuildConfig.VERSION_NAME}", style = Type.Row, color = Ink.Primary,
+                    modifier = Modifier.pressable(scale = 1f) {
+                        val now = System.currentTimeMillis()
+                        taps = if (now - lastTap > DEV_TAP_WINDOW_MS) 1 else taps + 1
+                        lastTap = now
+                        when {
+                            devMode -> vm.toast("Le menu développeur est déjà activé")
+                            taps >= DEV_TAPS -> { vm.setDevMode(true); vm.toast("Menu développeur activé"); taps = 0 }
+                            taps >= DEV_TAPS - 3 -> vm.toast("Encore ${DEV_TAPS - taps} appuis pour activer le menu développeur")
+                        }
+                    },
+                )
                 Text(
                     when (update) {
                         UpdateState.Checking -> "Recherche d'une mise à jour…"
@@ -300,6 +326,33 @@ private fun AboutPage(vm: AppViewModel) {
         style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
     )
+}
+
+private const val DEV_TAPS = 7
+private const val DEV_TAP_WINDOW_MS = 1_500L
+
+@Composable
+private fun DeveloperPage(vm: AppViewModel) {
+    val nav = LocalNav.current
+    val noMin by vm.devWrappedNoMin.collectAsStateWithLifecycle()
+    val home by vm.wrappedHome.collectAsStateWithLifecycle()
+    Label("Wrapped")
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        val now = remember { java.time.LocalDate.now() }
+        val month = WrappedPeriod(now.year, now.monthValue)
+        GlassButton("Ouvrir le Wrapped de ${month.label}", { nav.wrappedStory(month.key) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        GlassButton("Ouvrir le Wrapped ${now.year}", { nav.wrappedStory(WrappedPeriod(now.year).key) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        GlassButton("Réafficher le bandeau d'accueil", { vm.resetWrappedSeen(); vm.toast("Wrapped de nouveau non lus") }, Modifier.fillMaxWidth())
+        Divider()
+        SwitchRow("Ignorer le minimum d'écoutes", "Un Wrapped s'ouvre dès une seule écoute au lieu de ${WrappedStats.MIN_PLAYS}.", noMin) { vm.setDevWrappedNoMin(!noMin) }
+        Text("${home.entries.sumOf { it.plays }} écoutes enregistrées sur ${home.entries.size} périodes", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp))
+    }
+    Label("Menu")
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        GlassButton("Masquer le menu développeur", { vm.setDevMode(false); nav.back() }, Modifier.fillMaxWidth(), tint = Ink.Danger)
+    }
 }
 
 private fun cacheLabel(mb: Int) = if (mb >= 1024) "${mb / 1024} Go" else "$mb Mo"

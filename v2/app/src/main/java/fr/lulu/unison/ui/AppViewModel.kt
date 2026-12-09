@@ -393,17 +393,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val wrappedTick = MutableStateFlow(0)
 
+    /** Menu développeur débloqué, et Wrapped ouvrable sans le minimum d'écoutes. */
+    val devMode: StateFlow<Boolean> = graph.prefs.devMode.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val devWrappedNoMin: StateFlow<Boolean> = graph.prefs.devWrappedNoMin.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setDevMode(on: Boolean) = viewModelScope.launch { graph.prefs.setDevMode(on) }
+    fun setDevWrappedNoMin(on: Boolean) = viewModelScope.launch { graph.prefs.setDevWrappedNoMin(on) }
+    /** Les Wrapped terminés sont de nouveau annoncés sur l'accueil. */
+    fun resetWrappedSeen() = viewModelScope.launch { graph.prefs.resetWrappedSeen() }
+
     /**
      * Un Wrapped par mois écoulé et un par année écoulée, prêts dès le 1er du mois suivant (le 1er janvier pour
      * l'année) ; le mois et l'année en cours ne sont qu'un aperçu. Seules les périodes qui ont assez d'écoutes
      * y figurent. [WrappedHome.banner] : le plus récent Wrapped prêt qu'on n'a pas encore ouvert.
      */
-    val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay.distinctUntilChanged(), graph.prefs.wrappedSeen, wrappedTick) { first, seen, _ ->
+    val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay.distinctUntilChanged(), graph.prefs.wrappedSeen, wrappedTick, devWrappedNoMin) { first, seen, _, noMin ->
+        val minPlays = if (noMin) 1 else fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val entries = WrappedPeriod.all(first, now, zone).mapNotNull { period ->
             val plays = graph.wrapped.count(period)
-            if (plays < fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS) null
+            if (plays < minPlays) null
             else WrappedEntry(period, plays, ready = period.isOver(now, zone), seen = period.key in seen)
         }
         WrappedHome(entries, entries.firstOrNull { it.ready && !it.seen })
@@ -412,7 +421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Le Wrapped d'une période, calculé sur le téléphone ; null s'il n'y a pas assez d'écoutes. */
     suspend fun wrapped(key: String): Wrapped? {
         val period = WrappedPeriod.parse(key) ?: return null
-        return withContext(Dispatchers.IO) { graph.wrapped.build(period) }
+        return withContext(Dispatchers.IO) { graph.wrapped.build(period, if (devWrappedNoMin.value) 1 else fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS) }
     }
 
     /** Un Wrapped terminé qu'on vient d'ouvrir n'est plus annoncé sur l'accueil. */

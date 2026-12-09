@@ -137,9 +137,9 @@ object WrappedStats {
      * Le temps d'écoute d'un titre est sa durée, ramenée à l'intervalle avant le titre suivant : un titre sauté
      * au bout de trente secondes ne compte pas pour trois minutes.
      */
-    fun compute(period: WrappedPeriod, events: List<PlayEventRow>, knownBefore: Set<String>, zone: ZoneId): Wrapped? {
+    fun compute(period: WrappedPeriod, events: List<PlayEventRow>, knownBefore: Set<String>, zone: ZoneId, minPlays: Int = MIN_PLAYS): Wrapped? {
         val sorted = events.filter { it.playedAt >= period.start(zone) && it.playedAt < period.end(zone) }.sortedBy { it.playedAt }
-        if (sorted.size < MIN_PLAYS) return null
+        if (sorted.isEmpty() || sorted.size < minPlays) return null
 
         val listened = LongArray(sorted.size) { i ->
             val e = sorted[i]

@@ -72,12 +72,12 @@ class WrappedLog(context: Context, private val zone: () -> ZoneId = { ZoneId.sys
     suspend fun count(period: WrappedPeriod): Int = dao.count(period.start(zone()), period.end(zone()))
 
     /** Le Wrapped d'une période, ou null s'il n'y a pas assez d'écoutes. */
-    suspend fun build(period: WrappedPeriod): Wrapped? {
+    suspend fun build(period: WrappedPeriod, minPlays: Int = WrappedStats.MIN_PLAYS): Wrapped? {
         val z = zone()
         val events = dao.between(period.start(z), period.end(z))
-        if (events.size < WrappedStats.MIN_PLAYS) return null
+        if (events.size < minPlays) return null
         val known = dao.artistsBefore(period.start(z)).mapNotNullTo(HashSet()) { WrappedStats.artistKey(it) }
-        return WrappedStats.compute(period, events, known, z)
+        return WrappedStats.compute(period, events, known, z, minPlays)
     }
 
     suspend fun clear() = dao.clear()

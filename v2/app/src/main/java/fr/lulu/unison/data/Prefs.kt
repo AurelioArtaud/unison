@@ -74,6 +74,8 @@ class Prefs(private val context: Context) {
     private val kFallback = booleanPreferencesKey("fallback_youtube")
     private val kReduceMotion = booleanPreferencesKey("reduce_motion")
     private val kWrappedSeen = stringSetPreferencesKey("wrapped_seen")
+    private val kDevMode = booleanPreferencesKey("dev_mode")
+    private val kDevNoMin = booleanPreferencesKey("dev_wrapped_no_min")
 
     val profile: Flow<Profile> = context.store.data.map { p ->
         Profile(deviceId, p[kName]?.ifBlank { null } ?: defaultName(), p[kColor] ?: AvatarColors[5])
@@ -97,6 +99,16 @@ class Prefs(private val context: Context) {
 
     /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont annoncés sur l'accueil. */
     val wrappedSeen: Flow<Set<String>> = context.store.data.map { it[kWrappedSeen] ?: emptySet() }
+
+    suspend fun resetWrappedSeen() { context.store.edit { it.remove(kWrappedSeen) } }
+
+    /** Menu développeur, débloqué en appuyant plusieurs fois sur le numéro de version. */
+    val devMode: Flow<Boolean> = context.store.data.map { it[kDevMode] ?: false }
+    suspend fun setDevMode(on: Boolean) { context.store.edit { it[kDevMode] = on; if (!on) it.remove(kDevNoMin) } }
+
+    /** Développeur : un Wrapped s'ouvre même sans le minimum d'écoutes. */
+    val devWrappedNoMin: Flow<Boolean> = context.store.data.map { it[kDevNoMin] ?: false }
+    suspend fun setDevWrappedNoMin(on: Boolean) { context.store.edit { it[kDevNoMin] = on } }
 
     suspend fun markWrappedSeen(key: String) { context.store.edit { it[kWrappedSeen] = (it[kWrappedSeen] ?: emptySet()) + key } }
 
