@@ -95,6 +95,8 @@ data class BlindGame(
     val deadlineMs: Long = 0,
     val guesses: List<BlindGuess> = emptyList(),
     val scores: List<BlindScore> = emptyList(),
+    /** Ce qui jouait avant la partie, en pause : la session le retrouve à la fin. */
+    val resume: PlayAnchor? = null,
 ) {
     val current: BlindRound? get() = rounds.getOrNull(round)
     val isLast: Boolean get() = round >= rounds.lastIndex
@@ -108,4 +110,20 @@ data class BlindGame(
         )
 
     fun guessOf(memberId: String): BlindGuess? = guesses.firstOrNull { it.memberId == memberId }
+
+    /**
+     * Ce que les invités reçoivent : la bonne réponse de la manche en cours n'est donnée qu'à la révélation, et les
+     * manches à venir (titres et propositions) ne sont pas envoyées du tout. Les manches passées restent entières.
+     */
+    fun forGuests(): BlindGame {
+        if (phase == BlindPhase.DONE) return this
+        val shown = rounds.mapIndexed { i, r ->
+            when {
+                i < round -> r
+                i == round -> if (phase == BlindPhase.REVEAL) r else r.copy(correct = -1)
+                else -> BlindRound(Track("", "", ""), emptyList(), -1)
+            }
+        }
+        return copy(rounds = shown)
+    }
 }

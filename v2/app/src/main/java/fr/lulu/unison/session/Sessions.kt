@@ -81,7 +81,7 @@ class HostSession(
         scope.launch {
             state.distinctUntilChangedBy { it.version }.collect { s ->
                 if (peers.isEmpty()) return@collect
-                val msg = Msg.State(s)
+                val msg = Msg.State(s.forGuests())
                 peers.values.forEach { launch { runCatching { it.send(msg) } } }
             }
         }
@@ -164,9 +164,9 @@ class HostSession(
             s.copy(members = others + member, version = s.version + 1)
         }
         // Le Welcome part avant toute diffusion d'état vers ce lien.
-        conn.send(Msg.Welcome(member.id, state.value))
+        conn.send(Msg.Welcome(member.id, state.value.forGuests()))
         peers.put(member.id, conn)?.let { old -> scope.launch { old.close() } }
-        conn.send(Msg.State(state.value)) // rattrape un éventuel changement entre-temps
+        conn.send(Msg.State(state.value.forGuests())) // rattrape un éventuel changement entre-temps
         try {
             for (msg in conn.incoming) when (msg) {
                 is Msg.Command -> mutate { logic.apply(it, msg.cmd, member.id) }

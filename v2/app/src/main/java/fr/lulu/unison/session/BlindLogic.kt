@@ -39,6 +39,7 @@ class BlindLogic(
             roundStartMs = startAt,
             deadlineMs = startAt + config.clipMs,
             scores = withMembers(emptyList(), s.members),
+            resume = s.anchor.item?.let { s.anchor.copy(positionMs = s.anchor.positionAt(now()), hostTimeMs = now(), playing = false) },
         )
         return s.copy(blind = game, anchor = anchorFor(rounds.first(), startAt), version = s.version + 1)
     }
@@ -60,7 +61,12 @@ class BlindLogic(
         val g = s.blind ?: return s
         val t = now()
         return when (g.phase) {
-            BlindPhase.GUESS -> if (t >= g.deadlineMs || (t >= g.roundStartMs && allAnswered(s))) reveal(s) else s
+            BlindPhase.GUESS -> when {
+                t >= g.deadlineMs || (t >= g.roundStartMs && allAnswered(s)) -> reveal(s)
+                // L'extrait ne démarre qu'au début de la manche : pendant le compte à rebours le titre se charge, en pause.
+                t >= g.roundStartMs && !s.anchor.playing -> s.copy(anchor = s.anchor.copy(hostTimeMs = g.roundStartMs, playing = true), version = s.version + 1)
+                else -> s
+            }
             BlindPhase.REVEAL -> if (t >= g.deadlineMs) next(s) else s
             BlindPhase.DONE -> s
         }
@@ -74,7 +80,7 @@ class BlindLogic(
 
     /** Termine la partie (classement vu, ou abandon) : la session reprend sa file. */
     fun end(s: SessionSnapshot): SessionSnapshot =
-        if (s.blind == null) s else s.copy(blind = null, anchor = PlayAnchor(), version = s.version + 1)
+        if (s.blind == null) s else s.copy(blind = null, anchor = s.blind.resume ?: PlayAnchor(), version = s.version + 1)
 
     private fun allAnswered(s: SessionSnapshot): Boolean {
         val g = s.blind ?: return false
@@ -118,7 +124,7 @@ class BlindLogic(
     }
 
     private fun anchorFor(r: BlindRound, startAt: Long) =
-        PlayAnchor(QueueItem(newUid(), r.track, BLIND_ADDER), r.offsetMs, startAt, playing = true)
+        PlayAnchor(QueueItem(newUid(), r.track, BLIND_ADDER), r.offsetMs, startAt, playing = false)
 
     /** Ajoute au tableau les membres qui n'y figurent pas encore (arrivés en cours de partie). */
     private fun withMembers(scores: List<BlindScore>, members: List<Member>): List<BlindScore> =

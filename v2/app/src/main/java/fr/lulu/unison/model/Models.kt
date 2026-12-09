@@ -87,6 +87,9 @@ data class SessionSnapshot(
     val blind: BlindGame? = null,
     val version: Long = 0,
 ) {
+    /** L'état tel que les invités le voient : le blind test ne leur livre pas encore ses réponses. */
+    fun forGuests(): SessionSnapshot = if (blind == null) this else copy(blind = blind.forGuests())
+
     fun member(id: String): Member? = members.firstOrNull { it.id == id }
 
     /** Plusieurs téléphones écoutent : la lecture doit rester calée sur l'ancre. */

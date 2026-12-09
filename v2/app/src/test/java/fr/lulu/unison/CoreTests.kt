@@ -53,7 +53,7 @@ class JoinInfoTest {
         // Un QR de la v1 (sans numéro de version) n'est pas compatible.
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("https://example.com"))
-        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=3&s=abc&k=def&t=lan"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=${JoinInfo.PROTOCOL}&s=abc&k=def&t=lan"))
         // Un QR de la 2.0/2.1 (protocole 2, sans l'aléatoire partagé) est refusé proprement.
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?v=2&s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertTrue(JoinInfo("s", "k", "H", TransportKind.NEARBY).toUri().startsWith("unison://join?v=${JoinInfo.PROTOCOL}&"))

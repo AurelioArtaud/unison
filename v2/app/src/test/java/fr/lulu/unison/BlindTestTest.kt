@@ -74,7 +74,10 @@ class BlindTestTest {
         assertEquals(false, logic.isOverdue(s.copy(anchor = s.anchor.copy(positionMs = 10_000_000, hostTimeMs = 0))))
         val ended = logic.apply(s, Cmd.BlindEnd, "h")
         assertNull(ended.blind)
-        assertNull(ended.anchor.item)
+        // Le titre qui jouait avant la partie et la file reviennent, en pause.
+        assertEquals(before.anchor.item, ended.anchor.item)
+        assertEquals(before.queue, ended.queue)
+        assertEquals(false, ended.anchor.playing)
     }
 
     @Test fun fasterCorrectAnswersScoreMore() {
@@ -221,5 +224,45 @@ class BlindTestTest {
         assertEquals(cmd, decodeMsg(cmd.encode()))
         assertEquals(Msg.Command(Cmd.BlindAnswer(2, 1)), decodeMsg(Msg.Command(Cmd.BlindAnswer(2, 1)).encode()))
         assertEquals(Msg.Command(Cmd.BlindEnd), decodeMsg(Msg.Command(Cmd.BlindEnd).encode()))
+    }
+
+    @Test fun theClipOnlyStartsWhenTheRoundDoes() {
+        var s = started()
+        assertEquals(false, s.anchor.playing)
+        s = tick(s, BlindLogic.FIRST_DELAY_MS - 1)
+        assertEquals(false, s.anchor.playing)
+        s = tick(s, 1)
+        assertEquals(true, s.anchor.playing)
+        assertEquals(s.blind!!.roundStartMs, s.anchor.hostTimeMs)
+    }
+
+    @Test fun guestsDoNotReceiveTheAnswerNorTheRoundsToCome() {
+        val s = started(duo())
+        val full = s.blind!!
+        val shown = s.forGuests().blind!!
+        assertEquals(full.rounds.size, shown.rounds.size)
+        assertEquals(-1, shown.rounds[0].correct)
+        assertEquals(full.rounds[0].choices, shown.rounds[0].choices)
+        assertTrue(shown.rounds.drop(1).all { it.track.id.isEmpty() && it.choices.isEmpty() && it.correct == -1 })
+        // La révélation donne la bonne réponse, puis le classement final montre tout.
+        val revealed = tick(s, BlindLogic.FIRST_DELAY_MS + config.clipMs)
+        assertEquals(BlindPhase.REVEAL, revealed.blind!!.phase)
+        assertEquals(full.rounds[0].correct, revealed.forGuests().blind!!.rounds[0].correct)
+        assertEquals(-1, revealed.forGuests().blind!!.rounds[1].correct)
+        // Une fois la partie jouée, rien n'est plus à cacher.
+        val done = revealed.copy(blind = revealed.blind!!.copy(phase = BlindPhase.DONE))
+        assertEquals(done, done.forGuests())
+        // Sans partie, l'état part tel quel.
+        assertEquals(solo(), solo().forGuests())
+    }
+
+    @Test fun theTrackThatWasPlayingComesBackAfterTheGame() {
+        val before = logic.apply(solo(), Cmd.PlayTracks(tracks.take(2)), "h")
+        val was = before.anchor.item
+        assertNotNull(was)
+        val over = logic.apply(started(before), Cmd.BlindEnd, "h")
+        assertNull(over.blind)
+        assertEquals(was, over.anchor.item)
+        assertEquals(false, over.anchor.playing)
     }
 }
