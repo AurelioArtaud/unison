@@ -12,3 +12,5 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "sync", "fs", "io-util"] }
 futures = "0.3"
 thiserror = "2"
+roxmltree = "0.20"
+urlencoding = "2"
