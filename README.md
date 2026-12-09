@@ -1,7 +1,36 @@
-# Tauri + SvelteKit + TypeScript
+# Unison pour Linux
 
-This template should help get you started developing with Tauri, SvelteKit and TypeScript in Vite.
+Lecteur YouTube Music avec **écoute partagée**, **paroles mot à mot**, téléchargements hors ligne et intégration bureau (MPRIS).
+Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), écrite en Rust avec Tauri 2 et Svelte 5.
 
-## Recommended IDE Setup
+## Fonctions
+- Recherche, accueil, albums, artistes et playlists YouTube Music, sans compte.
+- Lecteur audio natif (symphonia + cpal) : lecture sans coupure, saut, basses renforcées, rattrapage de vitesse pour rester calé.
+- **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v3, compatible avec l'app Android.
+- Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
+- Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
+- Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl).
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
+## Dépendances
+`yt-dlp` (résolution des flux), `webkit2gtk-4.1`, `alsa-lib`. Garde `yt-dlp` à jour s'il cesse de fonctionner.
+
+## Développement
+```sh
+pnpm install
+pnpm tauri dev          # lance l'appli
+cargo test --workspace  # tests Rust (cargo test -- --ignored pour ceux qui utilisent le réseau)
+pnpm check              # types Svelte
+```
+
+## Structure
+```
+src-tauri/crates/
+  unison-core      logique pure : session, protocole v3, synchro, paroles, DSP des basses
+  unison-net       client InnerTube, parseurs, résolution des flux, fournisseurs de paroles
+  unison-audio     moteur de lecture (décodage, rééchantillonnage, gapless)
+  unison-library   base SQLite (favoris, playlists, historique…)
+  unison-session   contrôleur de lecture et session Together
+src/               interface Svelte
+```
+
+Licence : GPL-3.0.
