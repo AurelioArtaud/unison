@@ -140,6 +140,8 @@ class WrappedTest {
         tracks = listOf("One More Time", "D.A.N.C.E.", "1901", "La Femme d'argent", "Midnight City"),
         trackArtists = listOf("Daft Punk", "Justice", "Phoenix", "Air", "M83"),
         peakHour = 22, peakDay = 6, streak = 9, persona = Persona.NightOwl.name,
+        artistPlays = listOf(120, 80, 60, 40, 20), trackPlays = listOf(120, 50, 40, 30, 10),
+        newArtists = 19, activeDays = 25, bestMonth = 11,
     )
 
     @Test fun cardSurvivesTheLink() {
@@ -171,35 +173,66 @@ class WrappedTest {
 
     // --- Quiz ---
 
+    private fun List<fr.lulu.unison.wrapped.QuizQuestion>.right(start: String) =
+        first { it.text.startsWith(start) }.let { it.options[it.answer] }
+
     @Test fun quizQuestionsAreWellFormed() {
-        repeat(20) { seed ->
+        repeat(30) { seed ->
             val questions = WrappedQuiz.build(card, Random(seed))
-            assertTrue(questions.size >= 6)
-            assertTrue(questions.size <= WrappedQuiz.MAX_QUESTIONS)
+            assertEquals(WrappedQuiz.MAX_QUESTIONS, questions.size)
+            assertEquals(questions.size, questions.map { it.text }.toSet().size)
             for (q in questions) {
-                assertTrue(q.text, q.options.size in 2..4)
-                assertEquals(q.options.size, q.options.toSet().size)
+                assertTrue(q.text, q.options.size in 3..4)
+                assertEquals(q.text, q.options.size, q.options.toSet().size)
                 assertTrue(q.answer in q.options.indices)
             }
-            assertEquals("Daft Punk", questions[0].options[questions[0].answer])
         }
     }
 
-    @Test fun quizGoodAnswersMatchTheCard() {
-        val q = WrappedQuiz.build(card, Random(1))
-        fun right(start: String) = q.first { it.text.startsWith(start) }.let { it.options[it.answer] }
+    @Test fun quizAnswersMatchTheCard() {
+        // Sur plusieurs tirages, toutes les questions possibles ressortent au moins une fois.
+        val all = (0 until 40).flatMap { WrappedQuiz.build(card, Random(it)) }
+        fun right(start: String) = all.first { it.text.startsWith(start) }.let { it.options[it.answer] }
+        assertEquals("Daft Punk", right("Quel est l'artiste"))
+        assertEquals("Justice", right("Et qui occupe"))
+        assertEquals("One More Time", right("Quel est le titre"))
         assertEquals("En soirée", right("À quel moment"))
+        assertEquals("22 h", right("Et vers quelle heure"))
         assertEquals("Samedi", right("Quel jour"))
         assertEquals("57", right("Combien d'artistes"))
         assertEquals("9 jours", right("Quelle est la plus longue"))
         assertEquals(Persona.NightOwl.title, right("Quel type"))
-        assertEquals(DayOfWeek.SATURDAY, DayOfWeek.of(card.peakDay))
+        assertEquals("120 fois", right("Combien de fois"))
+        assertEquals("19", right("Combien de nouveaux"))
+        assertEquals("Novembre", all.first { it.text.startsWith("Quel a été le mois") }.let { it.options[it.answer] })
     }
 
-    @Test fun quizSkipsWhatTheCardCannotAnswer() {
-        val thin = card.copy(artists = listOf("A"), tracks = emptyList(), trackArtists = emptyList(), minutes = 3, artistCount = 1, streak = 1)
+    @Test fun wrongAnswersDoNotRepeatTheAnswerOfAnotherQuestion() {
+        // Les mauvaises réponses ne viennent pas toutes du top de l'ami : les autres questions ne les donnent pas.
+        repeat(30) { seed ->
+            val q = WrappedQuiz.build(card, Random(seed)).firstOrNull { it.text.startsWith("Quel est l'artiste") } ?: return@repeat
+            val outside = q.options.count { it !in card.artists }
+            assertTrue("au moins une réponse hors du top : ${q.options}", outside >= 2)
+        }
+    }
+
+    @Test fun quizWorksWithAThinCard() {
+        val thin = card.copy(artists = listOf("A"), tracks = emptyList(), trackArtists = emptyList(), minutes = 3, artistCount = 1, streak = 1, plays = 5, artistPlays = emptyList(), trackPlays = emptyList(), newArtists = 0, activeDays = 0, bestMonth = 0)
         val questions = WrappedQuiz.build(thin, Random(0))
-        assertTrue(questions.none { it.text.contains("artiste le plus") || it.text.contains("titre numéro un") })
-        assertNotNull(questions.firstOrNull())
+        assertTrue(questions.isNotEmpty())
+        assertTrue(questions.none { it.text.contains("titre numéro un") })
+        for (q in questions) assertTrue(q.answer in q.options.indices)
+    }
+
+    @Test fun oldCardsStillDecode() {
+        val old = """{"v":1,"n":"Zoé","p":"2026-11","m":100,"c":50,"r":9,"a":["A","B","C"],"t":["x"],"u":["y"],"h":3,"d":2,"s":4,"e":"Loyal"}"""
+        val deflater = java.util.zip.Deflater(9, true)
+        deflater.setInput(old.toByteArray()); deflater.finish()
+        val buf = ByteArray(512); val n = deflater.deflate(buf)
+        val data = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(buf.copyOf(n))
+        val back = WrappedShare.decode(data)!!
+        assertEquals("Zoé", back.name)
+        assertTrue(back.artistPlays.isEmpty())
+        assertTrue(WrappedQuiz.build(back, Random(1)).isNotEmpty())
     }
 }

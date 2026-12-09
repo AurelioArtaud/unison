@@ -94,6 +94,18 @@ fun shareWrappedQuiz(context: android.content.Context, vm: AppViewModel, w: Wrap
     context.startActivity(Intent.createChooser(send, "Défier mes amis"))
 }
 
+/** Lit un quiz Wrapped dans le presse-papiers (le message partagé par un ami) et l'ouvre. */
+fun pasteWrappedQuiz(context: android.content.Context, vm: AppViewModel, open: (String) -> Unit) {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+    val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    val data = WrappedShare.extract(text)
+    when {
+        data == null -> vm.toast("Aucun quiz copié : copie le message de ton ami d'abord")
+        WrappedShare.decode(data) == null -> vm.toast("Ce quiz est illisible")
+        else -> open(data)
+    }
+}
+
 private val Gradients = listOf(
     listOf(Color(0xFF7C3AED), Color(0xFFEC4899)),
     listOf(Color(0xFF0EA5E9), Color(0xFF6366F1)),
@@ -148,14 +160,14 @@ fun WrappedBanner(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Glyph(R.drawable.ic_sparkles_fill, tint = Color.White, size = 30.dp)
             }
         }
-    } else if (home.entries.isNotEmpty()) {
+    } else {
         Row(
             modifier.fillMaxWidth().clip(Radius.Item).background(Ink.Fill).pressable(scale = 0.98f, onClick = nav.wrapped).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Glyph(R.drawable.ic_sparkles_fill, tint = Ink.Accent, size = 20.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Mes Wrapped", style = Type.Label, color = Ink.Primary, modifier = Modifier.weight(1f))
+            Text(if (home.entries.isEmpty()) "Wrapped et quiz d'amis" else "Mes Wrapped", style = Type.Label, color = Ink.Primary, modifier = Modifier.weight(1f))
             Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 18.dp)
         }
     }
@@ -167,6 +179,7 @@ fun WrappedBanner(vm: AppViewModel, modifier: Modifier = Modifier) {
 fun WrappedListScreen(vm: AppViewModel) {
     val nav = LocalNav.current
     val home by vm.wrappedHome.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Wrapped", onBack = nav.back)
@@ -176,12 +189,28 @@ fun WrappedListScreen(vm: AppViewModel) {
                 detail = "Écoute de la musique avec Unison : ton Wrapped du mois est prêt le 1er du mois suivant, et celui de l'année début janvier.",
                 icon = R.drawable.ic_sparkles_line,
             )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PrimaryButton("Coller un quiz d'ami", { pasteWrappedQuiz(context, vm, nav.quiz) }, icon = R.drawable.ic_link_line)
+            }
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = LocalBottomInset.current + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item(key = "paste") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(Radius.Item).background(Ink.Fill).pressable(scale = 0.98f) { pasteWrappedQuiz(context, vm, nav.quiz) }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Glyph(R.drawable.ic_link_line, tint = Ink.Accent, size = 20.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Coller un quiz d'ami", style = Type.Label, color = Ink.Primary)
+                            Text("Copie le message reçu, puis touche ici", style = Type.Caption, color = Ink.Tertiary)
+                        }
+                    }
+                }
                 items(home.entries, key = { it.period.key }) { e -> WrappedCardRow(e) { nav.wrappedStory(e.period.key) } }
                 item(key = "clear") {
                     Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.Center) {

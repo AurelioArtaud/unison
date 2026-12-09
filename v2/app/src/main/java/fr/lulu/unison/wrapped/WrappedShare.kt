@@ -30,6 +30,14 @@ data class WrappedCard(
     @SerialName("d") val peakDay: Int,
     @SerialName("s") val streak: Int,
     @SerialName("e") val persona: String,
+    /** Écoutes de chaque artiste de [artists]. Absent des cartes d'anciennes versions. */
+    @SerialName("ap") val artistPlays: List<Int> = emptyList(),
+    /** Écoutes de chaque titre de [tracks]. */
+    @SerialName("tp") val trackPlays: List<Int> = emptyList(),
+    @SerialName("nw") val newArtists: Int = 0,
+    @SerialName("ad") val activeDays: Int = 0,
+    /** Mois d'or d'une année (1 à 12), 0 sinon. */
+    @SerialName("bm") val bestMonth: Int = 0,
 ) {
     companion object {
         const val VERSION = 1
@@ -47,6 +55,11 @@ data class WrappedCard(
             peakDay = w.peakWeekday.value,
             streak = w.longestStreak,
             persona = w.persona.name,
+            artistPlays = w.topArtists.map { it.plays },
+            trackPlays = w.topTracks.map { it.plays },
+            newArtists = w.newArtists,
+            activeDays = w.activeDays,
+            bestMonth = if (w.period.isYear) (w.monthlyMinutes.indices.maxByOrNull { w.monthlyMinutes[it] } ?: -1) + 1 else 0,
         )
 
         const val MAX_NAME = 24
@@ -85,7 +98,9 @@ object WrappedShare {
     /** Le texte du partage : une invitation, puis le lien. */
     fun message(card: WrappedCard): String {
         val period = WrappedPeriod.parse(card.period)?.label ?: card.period
-        return "Mon Wrapped Unison de $period : sauras-tu deviner ce que j'ai écouté ? Ouvre ce lien dans Unison pour passer mon quiz.\n${link(card)}"
+        return "Mon Wrapped Unison de $period : sauras-tu deviner ce que j'ai écouté ?\n" +
+            "Copie tout ce message, puis dans Unison : Wrapped > « Coller un quiz ». " +
+            "(Ou partage-le directement vers Unison avec « Ajouter à Unison ».)\n${link(card)}"
     }
 
     /** Retrouve le lien d'un Wrapped dans un texte reçu (partage, QR, lien ouvert), ou null. */
@@ -130,6 +145,11 @@ object WrappedShare {
             peakHour = c.peakHour.coerceIn(0, 23),
             peakDay = c.peakDay.coerceIn(1, 7),
             streak = c.streak.coerceIn(0, 366),
+            artistPlays = c.artistPlays.take(5).map { it.coerceIn(0, 10_000_000) },
+            trackPlays = c.trackPlays.take(5).map { it.coerceIn(0, 10_000_000) },
+            newArtists = c.newArtists.coerceIn(0, 10_000_000),
+            activeDays = c.activeDays.coerceIn(0, 366),
+            bestMonth = c.bestMonth.coerceIn(0, 12),
             persona = if (Persona.entries.any { it.name == c.persona }) c.persona else Persona.Balanced.name,
         )
     }
