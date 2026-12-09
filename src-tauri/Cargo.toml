@@ -29,6 +29,9 @@ unison-core = { path = "crates/unison-core" }
 unison-net = { path = "crates/unison-net" }
 unison-audio = { path = "crates/unison-audio" }
 unison-session = { path = "crates/unison-session" }
+unison-library = { path = "crates/unison-library" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+rand = "0.9"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

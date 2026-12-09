@@ -1,0 +1,252 @@
+use crate::settings::Settings;
+use crate::AppState;
+use serde::Serialize;
+use tauri::State;
+use unison_core::frecency::{self, PlayContext};
+use unison_core::lyrics::Lyrics;
+use unison_core::model::*;
+use unison_core::protocol::Cmd;
+use unison_library::*;
+use unison_net::innertube::SearchFilter;
+use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
+
+type R<T> = std::result::Result<T, String>;
+
+fn e<E: std::fmt::Display>(err: E) -> String {
+    err.to_string()
+}
+
+// ---- catalogue ----
+
+#[tauri::command]
+pub async fn search(s: State<'_, AppState>, query: String, filter: SearchFilter) -> R<Vec<YtItem>> {
+    s.ctl.yt.search(&query, filter).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn suggestions(s: State<'_, AppState>, input: String) -> R<Vec<String>> {
+    s.ctl.yt.suggestions(&input).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn home(s: State<'_, AppState>) -> R<Vec<Section>> {
+    s.ctl.yt.home().await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn collection(s: State<'_, AppState>, browse_id: String) -> R<CollectionPage> {
+    s.ctl.yt.collection(&browse_id).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn artist(s: State<'_, AppState>, browse_id: String) -> R<ArtistPage> {
+    s.ctl.yt.artist(&browse_id).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn browse(s: State<'_, AppState>, browse_id: String, params: Option<String>) -> R<Vec<Section>> {
+    s.ctl.yt.browse(&browse_id, params.as_deref()).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn related(s: State<'_, AppState>, video_id: String) -> R<Vec<Section>> {
+    s.ctl.yt.related(&video_id).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn radio(s: State<'_, AppState>, video_id: String) -> R<Vec<Track>> {
+    s.ctl.yt.radio(&video_id).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn track_info(s: State<'_, AppState>, video_id: String) -> R<Option<Track>> {
+    s.ctl.yt.track(&video_id).await.map_err(e)
+}
+
+#[tauri::command]
+pub async fn lyrics(s: State<'_, AppState>, track: Track) -> R<Option<Lyrics>> {
+    Ok(s.lyrics.lyrics_for(&track).await)
+}
+
+// ---- lecture ----
+
+#[tauri::command]
+pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
+    s.ctl.snapshot()
+}
+
+#[tauri::command]
+pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
+    s.ctl.dispatch(cmd);
+}
+
+#[tauri::command]
+pub fn play_tracks(s: State<'_, AppState>, tracks: Vec<Track>, index: i32, shuffle: bool, ctx: Option<PlayContext>) {
+    s.ctl.play_tracks(tracks, index, shuffle, ctx);
+}
+
+#[tauri::command]
+pub fn set_volume(s: State<'_, AppState>, volume: f32) {
+    s.ctl.set_volume(volume);
+    s.settings.update(|c| c.volume = volume);
+}
+
+#[tauri::command]
+pub fn set_bass(s: State<'_, AppState>, level: usize) {
+    s.ctl.set_bass(level);
+    s.settings.update(|c| c.bass = level);
+}
+
+#[tauri::command]
+pub fn get_settings(s: State<'_, AppState>) -> Settings {
+    s.settings.get()
+}
+
+#[tauri::command]
+pub fn set_name(s: State<'_, AppState>, name: String, color: i32) -> Settings {
+    s.settings.update(|c| {
+        c.name = name.trim().to_string();
+        c.color = color;
+    })
+}
+
+// ---- bibliothèque ----
+
+#[tauri::command]
+pub fn favorites(s: State<'_, AppState>) -> R<Vec<Track>> {
+    s.lib.favorites().map_err(e)
+}
+
+#[tauri::command]
+pub fn favorite_ids(s: State<'_, AppState>) -> R<Vec<String>> {
+    s.lib.favorite_ids().map_err(e)
+}
+
+#[tauri::command]
+pub fn toggle_favorite(s: State<'_, AppState>, track: Track) -> R<bool> {
+    s.lib.toggle_favorite(&track).map_err(e)
+}
+
+#[tauri::command]
+pub fn add_favorites(s: State<'_, AppState>, tracks: Vec<Track>) -> R<()> {
+    s.lib.add_favorites(&tracks).map_err(e)
+}
+
+#[tauri::command]
+pub fn playlists(s: State<'_, AppState>) -> R<Vec<PlaylistSummary>> {
+    s.lib.playlists().map_err(e)
+}
+
+#[tauri::command]
+pub fn playlist_tracks(s: State<'_, AppState>, pid: i64) -> R<Vec<PlaylistTrack>> {
+    s.lib.playlist_tracks(pid).map_err(e)
+}
+
+#[tauri::command]
+pub fn create_playlist(s: State<'_, AppState>, name: String) -> R<i64> {
+    s.lib.create_playlist(&name).map_err(e)
+}
+
+#[tauri::command]
+pub fn rename_playlist(s: State<'_, AppState>, pid: i64, name: String) -> R<()> {
+    s.lib.rename_playlist(pid, &name).map_err(e)
+}
+
+#[tauri::command]
+pub fn delete_playlist(s: State<'_, AppState>, pid: i64) -> R<()> {
+    s.lib.delete_playlist(pid).map_err(e)
+}
+
+#[tauri::command]
+pub fn add_to_playlist(s: State<'_, AppState>, pid: i64, tracks: Vec<Track>) -> R<usize> {
+    s.lib.append_to_playlist(pid, &tracks).map_err(e)
+}
+
+#[tauri::command]
+pub fn remove_playlist_track(s: State<'_, AppState>, row_id: i64) -> R<()> {
+    s.lib.remove_playlist_track(row_id).map_err(e)
+}
+
+#[tauri::command]
+pub fn move_playlist_track(s: State<'_, AppState>, row_id: i64, to: usize) -> R<()> {
+    s.lib.move_playlist_track(row_id, to).map_err(e)
+}
+
+#[tauri::command]
+pub fn saved(s: State<'_, AppState>) -> R<Vec<Saved>> {
+    s.lib.saved().map_err(e)
+}
+
+#[tauri::command]
+pub fn save_item(s: State<'_, AppState>, item: Saved) -> R<()> {
+    s.lib.save(&item).map_err(e)
+}
+
+#[tauri::command]
+pub fn unsave_item(s: State<'_, AppState>, browse_id: String) -> R<()> {
+    s.lib.unsave(&browse_id).map_err(e)
+}
+
+#[tauri::command]
+pub fn subscriptions(s: State<'_, AppState>) -> R<Vec<Subscription>> {
+    s.lib.subscriptions().map_err(e)
+}
+
+#[tauri::command]
+pub fn subscribe(s: State<'_, AppState>, browse_id: String, name: String, thumbnail: String) -> R<()> {
+    s.lib.subscribe(&browse_id, &name, &thumbnail).map_err(e)
+}
+
+#[tauri::command]
+pub fn unsubscribe(s: State<'_, AppState>, browse_id: String) -> R<()> {
+    s.lib.unsubscribe(&browse_id).map_err(e)
+}
+
+#[tauri::command]
+pub fn history(s: State<'_, AppState>, limit: i64) -> R<Vec<HistoryEntry>> {
+    s.lib.history(limit).map_err(e)
+}
+
+#[tauri::command]
+pub fn most_played(s: State<'_, AppState>, limit: i64) -> R<Vec<Track>> {
+    s.lib.most_played(limit).map_err(e)
+}
+
+#[tauri::command]
+pub fn clear_history(s: State<'_, AppState>) -> R<()> {
+    s.lib.clear_history().map_err(e)
+}
+
+#[tauri::command]
+pub fn search_library(s: State<'_, AppState>, query: String) -> R<Vec<Track>> {
+    s.lib.search_tracks(&query, 60).map_err(e)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shortcuts {
+    pub items: Vec<PlayContext>,
+}
+
+/// Raccourcis de l'accueil : ce qu'on écoute en ce moment, complété par les favoris et les playlists.
+#[tauri::command]
+pub fn home_shortcuts(s: State<'_, AppState>) -> R<Shortcuts> {
+    let now = unison_core::session_logic::system_now();
+    let rows = s.lib.contexts(60).map_err(e)?;
+    let mut cold: Vec<PlayContext> = vec![];
+    if !s.lib.favorites().map_err(e)?.is_empty() {
+        cold.push(PlayContext { key: "fav".into(), kind: frecency::kind::FAVORITES.into(), title: "Favoris".into(), subtitle: String::new(), thumbnail: String::new() });
+    }
+    for p in s.lib.playlists().map_err(e)? {
+        cold.push(PlayContext { key: format!("p:{}", p.pid), kind: frecency::kind::PLAYLIST.into(), title: p.name, subtitle: format!("{} titres", p.count), thumbnail: p.cover.unwrap_or_default() });
+    }
+    for sv in s.lib.saved().map_err(e)? {
+        cold.push(PlayContext { key: format!("c:{}", sv.browse_id), kind: if sv.is_album { frecency::kind::ALBUM } else { frecency::kind::YT_PLAYLIST }.into(), title: sv.title, subtitle: sv.subtitle, thumbnail: sv.thumbnail });
+    }
+    let live_keys: std::collections::HashSet<String> = cold.iter().map(|c| c.key.clone()).collect();
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|r| matches!(r.ctx.kind.as_str(), "album" | "ytplaylist" | "artist") || live_keys.contains(&r.ctx.key))
+        .collect();
+    Ok(Shortcuts { items: frecency::shortcuts(&rows, &cold, now, 7, 2) })
+}
