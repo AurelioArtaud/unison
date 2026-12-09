@@ -398,7 +398,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * l'année) ; le mois et l'année en cours ne sont qu'un aperçu. Seules les périodes qui ont assez d'écoutes
      * y figurent. [WrappedHome.banner] : le plus récent Wrapped prêt qu'on n'a pas encore ouvert.
      */
-    val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay, graph.prefs.wrappedSeen, wrappedTick) { first, seen, _ ->
+    val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay.distinctUntilChanged(), graph.prefs.wrappedSeen, wrappedTick) { first, seen, _ ->
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val entries = WrappedPeriod.all(first, now, zone).mapNotNull { period ->

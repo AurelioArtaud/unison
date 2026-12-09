@@ -202,4 +202,17 @@ class WrappedTest {
         assertTrue(questions.none { it.text.contains("artiste le plus") || it.text.contains("titre numéro un") })
         assertNotNull(questions.firstOrNull())
     }
+
+    @Test fun quizAgreesTheNameWithTheQuestion() {
+        fun first(name: String) = WrappedQuiz.build(card.copy(name = name), Random(0)).first().text
+        assertTrue(first("Léa").contains("de Léa"))
+        assertTrue(first("Aurelio").contains("d'Aurelio"))
+        assertTrue(first("Un ami").contains("d'un ami"))
+    }
+
+    @Test fun lateEveningCountsAsEveningForThePersona() {
+        val none = emptyList<fr.lulu.unison.wrapped.RankedArtist>()
+        val hours = MutableList(24) { 0 }.also { it[22] = 50; it[14] = 50 }
+        assertEquals(Persona.Balanced, WrappedStats.persona(WrappedPeriod(2026, 11), 100, none, emptyList(), 30, hours, 3))
+    }
 }

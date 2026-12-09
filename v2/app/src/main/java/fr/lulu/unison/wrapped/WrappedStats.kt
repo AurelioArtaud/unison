@@ -239,7 +239,7 @@ object WrappedStats {
         streak: Int,
     ): Persona {
         if (plays <= 0) return Persona.Balanced
-        val night = (22..23).sumOf { hours[it] } + (0..4).sumOf { hours[it] }
+        val night = hours[23] + (0..4).sumOf { hours[it] }
         val morning = (5..8).sumOf { hours[it] }
         return when {
             (topTracks.firstOrNull()?.plays ?: 0) >= maxOf(8, plays / 10) -> Persona.Repeater

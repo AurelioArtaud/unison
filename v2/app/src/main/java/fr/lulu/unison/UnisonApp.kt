@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.Locale
@@ -135,13 +136,19 @@ class AppGraph(app: Application) {
         scope.launch {
             sessions.snapshot.map { it.anchor.item }.distinctUntilChangedBy { it?.uid }.collectLatest { item ->
                 if (item == null) return@collectLatest
+                val startedAt = System.currentTimeMillis()
                 delay(HISTORY_DELAY_MS)
                 val loaded = playback.state.value.loadedUid == item.uid
                 if (loaded && sessions.listenHere.value) scope.launch(Dispatchers.IO) {
                     // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
                     val radio = item.addedBy == QueueItem.AUTO
                     library.recordPlay(item.track, if (radio) null else nowPlaying.contextOf(item.track.id), radio)
-                    runCatching { wrapped.record(item.track, System.currentTimeMillis()) }
+                }
+                // Wrapped : un titre sauté après quelques secondes n'est pas une écoute, il ne gonfle ni les comptes ni les tops.
+                val needed = WRAPPED_MIN_LISTEN_MS.coerceAtMost((item.track.durationMs / 2).coerceAtLeast(HISTORY_DELAY_MS))
+                delay((needed - HISTORY_DELAY_MS).coerceAtLeast(0))
+                if (playback.state.value.loadedUid == item.uid && sessions.listenHere.value) {
+                    withContext(Dispatchers.IO) { runCatching { wrapped.record(item.track, startedAt) } }
                 }
             }
         }
@@ -151,6 +158,8 @@ class AppGraph(app: Application) {
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L
+        /** Temps passé sur un titre avant qu'il compte pour le Wrapped (la moitié d'un titre court). */
+        const val WRAPPED_MIN_LISTEN_MS = 30_000L
     }
 }
 

@@ -13,18 +13,19 @@ object WrappedQuiz {
     fun build(card: WrappedCard, random: Random = Random): List<QuizQuestion> {
         val period = WrappedPeriod.parse(card.period)?.let { "en ${it.label}" }.orEmpty()
         val who = card.name
+        val ofWho = if (who == "Un ami") "d'un ami" else if (who.firstOrNull()?.lowercaseChar()?.let { it in "aeiouyéèêàâîôûh" } == true) "d'$who" else "de $who"
         val out = ArrayList<QuizQuestion>()
 
         if (card.artists.size >= 3) {
             out += question(
-                "Quel est l'artiste le plus écouté de $who $period ?", card.artists.first(), card.artists.drop(1), random,
+                "Quel est l'artiste le plus écouté $ofWho $period ?", card.artists.first(), card.artists.drop(1), random,
                 "C'était ${card.artists.first()}.",
             )
         }
         val tracks = card.tracks.mapIndexed { i, t -> trackLabel(t, card.trackArtists.getOrNull(i).orEmpty()) }
         if (tracks.size >= 3) {
             out += question(
-                "Quel est le titre numéro un de $who $period ?", tracks.first(), tracks.drop(1), random,
+                "Quel est le titre numéro un $ofWho $period ?", tracks.first(), tracks.drop(1), random,
                 "Le titre numéro un : ${tracks.first()}.",
             )
         }
