@@ -9,7 +9,11 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v3, compatible avec l'app Android.
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
-- Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl).
+- Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
+- **Discord Rich Presence** : crée une application sur discord.com/developers, colle son identifiant dans Paramètres > Discord (le nom de l'application apparaît dans « Écoute … »).
+- Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
+- Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
+- Import CSV de listes de titres.
 
 ## Dépendances
 `yt-dlp` (résolution des flux), `webkit2gtk-4.1`, `alsa-lib`. Garde `yt-dlp` à jour s'il cesse de fonctionner.
