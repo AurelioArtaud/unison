@@ -147,7 +147,6 @@ export interface Settings {
   dataSaver: boolean;
   accent: string | null;
   discordEnabled: boolean;
-  discordAppId: string;
   tray: boolean;
   ytCookiesBrowser: string;
 }

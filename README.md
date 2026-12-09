@@ -10,7 +10,7 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
 - Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
-- **Discord Rich Presence** : crée une application sur discord.com/developers, colle son identifiant dans Paramètres > Discord (le nom de l'application apparaît dans « Écoute … »).
+- **Discord Rich Presence** : active-la dans Paramètres > Discord (Discord doit être ouvert).
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.

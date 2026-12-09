@@ -12,13 +12,12 @@
   let importing = $state(false);
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
-  let appId = $state("");
   let srcs = $state<api.SourceCfg[]>([]);
   let srcUrl = $state("");
   let srcBusy = $state(false);
   let browser = $state("");
   const browsers = ["", "firefox", "chrome", "chromium", "brave", "vivaldi", "edge"];
-  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; srcs = await api.sources(); browser = s.ytCookiesBrowser; });
+  onMount(async () => { s = await api.getSettings(); name = s.name; srcs = await api.sources(); browser = s.ytCookiesBrowser; });
 
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -39,7 +38,7 @@
     srcBusy = false;
   }
 
-  async function discord(enabled: boolean) { s = await api.setDiscord(enabled, appId); }
+  async function discord(enabled: boolean) { s = await api.setDiscord(enabled); }
 
   async function saveProfile(color?: string) {
     if (!s) return;
@@ -74,8 +73,7 @@
 
     <section class="card glass">
       <h2>Discord</h2>
-      <p class="muted">Affiche « Écoute Unison » avec le titre, l'artiste, la pochette et la progression. Crée une application sur <code>discord.com/developers</code> (son nom apparaît dans ton statut) et colle son identifiant.</p>
-      <input class="field" bind:value={appId} placeholder="Identifiant de l'application" onblur={() => s && discord(s.discordEnabled)} />
+      <p class="muted">Affiche « Écoute Unison » sur ton profil Discord avec le titre, l'artiste, la pochette et la progression. Discord doit être ouvert.</p>
       <label class="toggle"><input type="checkbox" checked={s.discordEnabled} onchange={(e) => discord(e.currentTarget.checked)} /><span class="sw"></span>Activer la présence Discord</label>
     </section>
 

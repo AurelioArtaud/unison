@@ -1,5 +1,5 @@
 //! Discord Rich Presence : « Écoute Unison » avec titre, artiste, pochette et progression.
-//! Nécessite l'identifiant d'une application créée sur discord.com/developers (son nom s'affiche dans le statut).
+//! L'identifiant de l'application Unison est intégré : ni visible ni modifiable depuis l'interface.
 use discord_rich_presence::activity::{Activity, ActivityType, Assets, Button, Party, StatusDisplayType, Timestamps};
 use discord_rich_presence::{DiscordIpc, DiscordIpcClient};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -7,6 +7,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use unison_core::session_logic::system_now;
 use unison_session::UiEvent;
+
+const APP_ID: &str = "1580157627092967517";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Now {
@@ -22,7 +24,7 @@ struct Now {
 }
 
 enum Msg {
-    Config { enabled: bool, app_id: String },
+    Config { enabled: bool },
     Show(Now),
     Clear,
 }
@@ -65,19 +67,19 @@ fn activity<'a>(n: &'a Now, link: &'a str, details: &'a str, state: &'a str) -> 
 }
 
 fn worker(rx: mpsc::Receiver<Msg>) {
-    let mut cfg: Option<(bool, String)> = None;
+    let mut cfg: Option<bool> = None;
     let mut client: Option<DiscordIpcClient> = None;
     let mut pending: Option<Now> = None;
     let mut retry_at = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(Msg::Config { enabled, app_id }) => {
-                if cfg.as_ref().map(|c| (&c.0, &c.1)) != Some((&enabled, &app_id)) {
+            Ok(Msg::Config { enabled }) => {
+                if cfg != Some(enabled) {
                     if let Some(mut c) = client.take() {
                         let _ = c.clear_activity();
                         let _ = c.close();
                     }
-                    cfg = Some((enabled, app_id));
+                    cfg = Some(enabled);
                     retry_at = Instant::now();
                 }
             }
@@ -92,18 +94,15 @@ fn worker(rx: mpsc::Receiver<Msg>) {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        let Some((true, app_id)) = cfg.clone() else {
+        let Some(true) = cfg else {
             if let Some(mut c) = client.take() {
                 let _ = c.clear_activity();
                 let _ = c.close();
             }
             continue;
         };
-        if app_id.trim().is_empty() {
-            continue;
-        }
         if client.is_none() && Instant::now() >= retry_at {
-            match DiscordIpcClient::new(app_id.trim()) {
+            match DiscordIpcClient::new(APP_ID) {
                 c => {
                     let mut c = c;
                     if c.connect().is_ok() {
@@ -130,15 +129,15 @@ fn worker(rx: mpsc::Receiver<Msg>) {
 }
 
 impl Presence {
-    pub fn new(enabled: bool, app_id: String) -> Presence {
+    pub fn new(enabled: bool) -> Presence {
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new().name("unison-discord".into()).spawn(move || worker(rx)).ok();
-        let _ = tx.send(Msg::Config { enabled, app_id });
+        let _ = tx.send(Msg::Config { enabled });
         Presence { tx, last: Mutex::new(Last { uid: None, playing: false, pos_ms: 0, at: Instant::now(), listeners: 1, now: None }) }
     }
 
-    pub fn configure(&self, enabled: bool, app_id: String) {
-        let _ = self.tx.send(Msg::Config { enabled, app_id });
+    pub fn configure(&self, enabled: bool) {
+        let _ = self.tx.send(Msg::Config { enabled });
         if enabled {
             if let Some(n) = self.last.lock().unwrap().now.clone() {
                 let _ = self.tx.send(Msg::Show(n));

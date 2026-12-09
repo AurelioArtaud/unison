@@ -40,7 +40,7 @@ pub fn run() {
             let mpris: Arc<std::sync::OnceLock<mpris::Mpris>> = Arc::new(std::sync::OnceLock::new());
             #[cfg(target_os = "linux")]
             let mpris_ui = mpris.clone();
-            let presence = Arc::new(discord::Presence::new(s.discord_enabled, s.discord_app_id.clone()));
+            let presence = Arc::new(discord::Presence::new(s.discord_enabled));
             let presence_ui = presence.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
                 presence_ui.on_event(&ev);
