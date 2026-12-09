@@ -2,6 +2,7 @@ package fr.lulu.unison.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import fr.lulu.unison.ui.components.Glyph
 import fr.lulu.unison.ui.components.IconBtn
 import fr.lulu.unison.ui.components.PrimaryButton
 import fr.lulu.unison.ui.components.pressable
+import fr.lulu.unison.ui.kawarp.KawarpBackground
 import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
@@ -151,8 +153,27 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
     val me = vm.myId
     BackHandler { leaving = true }
 
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    // Même fond animé que le reste de l'app. La pochette ne sert qu'à la révélation : avant, elle donnerait la réponse.
+    val revealedCover = game.current?.track?.cover?.takeIf { game.phase == BlindPhase.REVEAL }
     // Plein écran opaque : il capte aussi les touches, pour que l'app en dessous ne réagisse pas.
-    Column(Modifier.fillMaxSize().background(Ink.Surface).pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Ink.Canvas).pointerInput(Unit) {}) {
+        KawarpBackground(revealedCover, Modifier.fillMaxSize(), dim = 0.6f, animated = settings.animatedBackground)
+        BlindContent(game, vm, snap.members.size, now, me, onLeave = { leaving = true })
+    }
+
+    if (leaving) {
+        if (vm.isHost) Confirm("Arrêter la partie ?", "Elle s'arrête pour tout le monde.", "Arrêter", onDismiss = { leaving = false }) {
+            leaving = false; vm.endBlindTest()
+        } else Confirm("Quitter la partie ?", "Tu quittes aussi la session de ${snap.hostName}.", "Quitter", onDismiss = { leaving = false }) {
+            leaving = false; vm.leave()
+        }
+    }
+}
+
+@Composable
+private fun BlindContent(game: BlindGame, vm: AppViewModel, memberCount: Int, now: Long, me: String, onLeave: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (game.phase == BlindPhase.DONE) "Classement" else "Manche ${game.round + 1} / ${game.rounds.size}",
@@ -161,20 +182,12 @@ fun BlindTestScreen(game: BlindGame, vm: AppViewModel) {
             game.scores.firstOrNull { it.memberId == me }?.let {
                 Text("${it.points} pts", style = Type.Label, color = Ink.Accent)
             }
-            IconBtn(R.drawable.ic_close_line, "Quitter la partie", { leaving = true })
+            IconBtn(R.drawable.ic_close_line, "Quitter la partie", onLeave, background = Ink.Fill)
         }
         when (game.phase) {
-            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount = snap.members.size, onAnswer = { vm.answerBlind(game.round, it) })
+            BlindPhase.GUESS -> GuessPhase(game, me, now, memberCount = memberCount, onAnswer = { vm.answerBlind(game.round, it) })
             BlindPhase.REVEAL -> RevealPhase(game, me, now)
             BlindPhase.DONE -> DonePhase(game, me, isHost = vm.isHost, vm = vm)
-        }
-    }
-
-    if (leaving) {
-        if (vm.isHost) Confirm("Arrêter la partie ?", "Elle s'arrête pour tout le monde.", "Arrêter", onDismiss = { leaving = false }) {
-            leaving = false; vm.endBlindTest()
-        } else Confirm("Quitter la partie ?", "Tu quittes aussi la session de ${snap.hostName}.", "Quitter", onDismiss = { leaving = false }) {
-            leaving = false; vm.leave()
         }
     }
 }
@@ -405,7 +418,7 @@ private fun StreakStats(game: BlindGame, me: String) {
 private fun ChoiceButton(label: String, letter: Char, background: Color, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(Radius.Panel).background(background)
-            .pressable(enabled = enabled, scale = 0.985f, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+            .border(0.5.dp, Ink.Hairline, Radius.Panel).pressable(enabled = enabled, scale = 0.985f, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(letter.toString(), style = Type.Title, color = Ink.Tertiary, modifier = Modifier.width(28.dp))
