@@ -174,6 +174,8 @@ private fun LocalList(
     /** D'où vient la liste, retenu pour l'accueil ; null pour l'historique. */
     from: PlayContext? = null,
     onMore: (index: Int, Track) -> Unit,
+    /** Lance un blind test sur cette liste ; null quand il n'est pas proposé (invité d'une session, liste sans intérêt). */
+    onBlindTest: (() -> Unit)? = null,
 ) {
     val nav = LocalNav.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
@@ -201,6 +203,9 @@ private fun LocalList(
                             GlassButton(null, { vm.playAll(tracks, shuffle = true, from = from) }, icon = R.drawable.ic_shuffle_line, enabled = tracks.isNotEmpty())
                             GlassButton(null, { vm.addAllToQueue(tracks) }, icon = R.drawable.ic_queue_line, enabled = tracks.isNotEmpty())
                             if (downloadable) DownloadAllButton(tracks, vm)
+                        }
+                        if (onBlindTest != null) {
+                            GlassButton("Blind test", onBlindTest, Modifier.padding(bottom = 20.dp), icon = R.drawable.ic_sparkles_fill, enabled = tracks.size >= 4)
                         }
                     }
                 }
@@ -245,6 +250,7 @@ fun PlaylistScreen(pid: Long, vm: AppViewModel) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Pair<Long, Track>?>(null) }
+    var blindSetup by remember { mutableStateOf(false) }
     val tracks = rows.map { it.track.toTrack() }
     LocalList(
         playlist?.name ?: "Playlist",
@@ -262,7 +268,9 @@ fun PlaylistScreen(pid: Long, vm: AppViewModel) {
             IconBtn(R.drawable.ic_delete_line, "Supprimer", { deleting = true }, tint = Ink.Secondary)
         },
         onMore = { i, t -> rows.getOrNull(i)?.let { removing = it.rowId to t } },
+        onBlindTest = if (vm.isHost) ({ blindSetup = true }) else null,
     )
+    if (blindSetup) BlindSetupSheet(tracks, vm, onDismiss = { blindSetup = false })
     if (renaming) TextPrompt("Renommer la playlist", "Nom de la playlist", initial = playlist?.name.orEmpty(), confirm = "Renommer", onDismiss = { renaming = false }) {
         renaming = false; vm.renamePlaylist(pid, it)
     }

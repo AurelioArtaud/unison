@@ -138,7 +138,8 @@ class AppGraph(app: Application) {
         // jamais chargé (hors ligne et pas téléchargé), n'y entre pas.
         scope.launch {
             sessions.snapshot.map { it.anchor.item }.distinctUntilChangedBy { it?.uid }.collectLatest { item ->
-                if (item == null) return@collectLatest
+                // Un titre de blind test n'est pas une écoute : il n'entre ni dans l'historique ni dans le Wrapped.
+                if (item == null || item.addedBy == fr.lulu.unison.session.BlindLogic.BLIND_ADDER) return@collectLatest
                 val startedAt = System.currentTimeMillis()
                 delay(HISTORY_DELAY_MS)
                 val loaded = playback.state.value.loadedUid == item.uid

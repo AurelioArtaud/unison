@@ -140,6 +140,7 @@ import fr.lulu.unison.ui.screens.SearchScreen
 import fr.lulu.unison.ui.screens.SettingsScreen
 import fr.lulu.unison.ui.screens.SettingsPage
 import fr.lulu.unison.ui.screens.SettingsPageScreen
+import fr.lulu.unison.ui.screens.BlindTestScreen
 import fr.lulu.unison.ui.screens.TogetherScreen
 import fr.lulu.unison.ui.screens.TrackMenu
 import fr.lulu.unison.ui.screens.UpdateCard
@@ -223,6 +224,7 @@ private fun NavGraphBuilder.page(
 private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit) {
     val navController = rememberNavController()
     val current by vm.currentItem.collectAsStateWithLifecycle()
+    val blind by vm.blind.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val update by vm.updateState.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -403,6 +405,8 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             }
             if (scanning) ScannerScreen(onResult = { raw -> join(raw) }, onClose = { scanning = false })
             menuTrack?.let { TrackMenu(it, vm, onDismiss = { menuTrack = null }) }
+            // Une partie de blind test prend tout l'écran, pour tout le monde dans la session.
+            blind?.let { BlindTestScreen(it, vm) }
 
             if (update.isActionable()) {
                 UpdateCard(

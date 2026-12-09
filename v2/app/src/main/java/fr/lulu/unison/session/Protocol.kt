@@ -1,5 +1,6 @@
 package fr.lulu.unison.session
 
+import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.Track
@@ -60,6 +61,18 @@ sealed interface Cmd {
 
     @Serializable @SerialName("autoplay")
     data class SetAutoplay(val on: Boolean) : Cmd
+
+    /** Lance un blind test avec des titres tirés de [tracks] (hôte seulement). */
+    @Serializable @SerialName("blindStart")
+    data class BlindStart(val tracks: List<Track>, val config: BlindConfig = BlindConfig()) : Cmd
+
+    /** Réponse à la manche [round] : indice de la proposition choisie. */
+    @Serializable @SerialName("blindAnswer")
+    data class BlindAnswer(val round: Int, val choice: Int) : Cmd
+
+    /** Ferme la partie (hôte seulement) : la session retrouve sa file. */
+    @Serializable @SerialName("blindEnd")
+    data object BlindEnd : Cmd
 }
 
 @Serializable

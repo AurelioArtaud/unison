@@ -324,7 +324,7 @@ class ProtocolTest {
     }
 
     /**
-     * Titres d'une source importée dans une session : rien ne change dans le protocole (même [JoinInfo.PROTOCOL]),
+     * Titres d'une source importée dans une session : rien ne change dans le protocole,
      * seul l'identifiant porte la source ; aucune adresse de flux n'est envoyée.
      */
     @Test fun sourceTracksTravelAsPlainTracks() {
@@ -338,7 +338,7 @@ class ProtocolTest {
         // Un champ inconnu (version future) est ignoré plutôt que de casser la session.
         val future = text.replace("\"title\":\"Titre\"", "\"title\":\"Titre\",\"src\":\"x\"")
         assertEquals(src, (decodeMsg(future) as Msg.State).snapshot.anchor.item?.track)
-        assertEquals(3, JoinInfo.PROTOCOL)
+        assertEquals(4, JoinInfo.PROTOCOL)
     }
 }
 

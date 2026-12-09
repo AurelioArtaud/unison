@@ -82,6 +82,7 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - **Shared queue**: anyone can add, reorder, remove, skip or pause.
 - **Millisecond-level sync**: NTP-style clock offset, a shared playback anchor, and drift corrected by tiny speed changes (a seek only for large gaps).
 - **Two connection modes**: same Wi-Fi (WebSocket), or no Wi-Fi at all with Nearby Connections (Bluetooth + Wi-Fi Direct).
+- **Blind test** on any playlist: random clips, four choices, faster answers score more (100 to 1000 points), the answer is revealed while the music keeps playing, and a ranking with a podium and streak stats (no bonus points) closes the game. Play alone, or open the session first (QR code) and everyone answers on their own phone; the host runs the game, so it works over both connection modes. Titles are hidden everywhere (mini player, notification, lyrics) until the reveal, and blind test plays are kept out of your history and Wrapped.
 - Leaving a session gives you your own queue back.
 
 ### 🎨 Design

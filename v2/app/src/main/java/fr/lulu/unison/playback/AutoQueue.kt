@@ -35,7 +35,7 @@ class AutoQueue(
         scope.launch {
             sessions.local.snapshot.collectLatest { s ->
                 val current = s.anchor.item ?: return@collectLatest
-                if (!s.autoplay || s.queue.isNotEmpty() || s.repeat != RepeatMode.OFF) return@collectLatest
+                if (s.blind != null || !s.autoplay || s.queue.isNotEmpty() || s.repeat != RepeatMode.OFF) return@collectLatest
                 if (current.uid == lastSeedUid) return@collectLatest
                 lastSeedUid = current.uid
                 val known = (s.history.map { it.track.id } + current.track.id).toSet()

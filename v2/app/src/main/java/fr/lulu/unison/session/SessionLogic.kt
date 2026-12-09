@@ -17,7 +17,28 @@ class SessionLogic(
     /** Entier au hasard dans [0, n) : place d'un ajout en mode aléatoire, titre de départ du bouton « Aléatoire ». */
     private val random: (Int) -> Int = { kotlin.random.Random.nextInt(it) },
 ) {
-    fun apply(s: SessionSnapshot, cmd: Cmd, by: String): SessionSnapshot = when (cmd) {
+    private val blind = BlindLogic(now, newUid, random)
+
+    fun apply(s: SessionSnapshot, cmd: Cmd, by: String): SessionSnapshot = when {
+        cmd is Cmd.BlindStart -> if (isHost(s, by) && s.blind == null) blind.start(s, cmd.tracks, cmd.config) else s
+        cmd is Cmd.BlindAnswer -> blind.answer(s, by, cmd.round, cmd.choice)
+        cmd is Cmd.BlindEnd -> if (isHost(s, by)) blind.end(s) else s
+        // Pendant une partie, la musique est celle du jeu : on ne touche plus à la file ni à la lecture.
+        s.blind != null -> s
+        else -> applyQueue(s, cmd, by)
+    }
+
+    /** Fait avancer la partie de blind test (phases, révélations) ; sans effet hors partie. */
+    fun blindTick(s: SessionSnapshot): SessionSnapshot = blind.tick(s)
+
+    /** Le titre [uid] d'une manche est illisible : la manche est sautée. */
+    fun blindFailed(s: SessionSnapshot, uid: String): SessionSnapshot = blind.failed(s, uid)
+
+    private fun isHost(s: SessionSnapshot, by: String) = s.member(by)?.isHost == true
+
+    private fun applyQueue(s: SessionSnapshot, cmd: Cmd, by: String): SessionSnapshot = when (cmd) {
+        is Cmd.BlindStart, is Cmd.BlindAnswer, Cmd.BlindEnd -> s
+
         is Cmd.AddTrack -> add(s, listOf(cmd.track), cmd.playNext, by)
 
         is Cmd.AddTracks -> add(s, cmd.tracks.take(MAX_BATCH), cmd.playNext, if (cmd.auto) QueueItem.AUTO else by)
@@ -171,6 +192,7 @@ class SessionLogic(
      * et « répéter le titre » s'applique.
      */
     fun advance(s: SessionSnapshot, manual: Boolean = false): SessionSnapshot {
+        if (s.blind != null) return s
         val current = s.anchor.item
         if (!manual && s.repeat == RepeatMode.ONE && current != null) {
             return s.copy(anchor = start(s, current)).bump()
@@ -202,6 +224,7 @@ class SessionLogic(
      * vrai si le titre a dépassé sa durée annoncée.
      */
     fun isOverdue(s: SessionSnapshot, marginMs: Long = 250): Boolean {
+        if (s.blind != null) return false
         val item = s.anchor.item ?: return false
         val d = item.track.durationMs
         return s.anchor.playing && d > 0 && s.anchor.positionAt(now()) >= d + marginMs
@@ -212,7 +235,7 @@ class SessionLogic(
      * l'ancre se recale sur sa position réelle.
      */
     fun reanchor(s: SessionSnapshot, uid: String, positionMs: Long): SessionSnapshot {
-        if (s.anchor.item?.uid != uid || s.shared) return s
+        if (s.anchor.item?.uid != uid || s.shared || s.blind != null) return s
         return s.copy(anchor = s.anchor.copy(positionMs = positionMs.coerceAtLeast(0), hostTimeMs = now())).bump()
     }
 
