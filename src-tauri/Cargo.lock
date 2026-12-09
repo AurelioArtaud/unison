@@ -4812,6 +4812,16 @@ dependencies = [
 [[package]]
 name = "unison-session"
 version = "0.1.0"
+dependencies = [
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "unison-audio",
+ "unison-core",
+ "unison-library",
+ "unison-net",
+]
 
 [[package]]
 name = "untrusted"

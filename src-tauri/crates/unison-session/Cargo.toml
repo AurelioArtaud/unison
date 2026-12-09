@@ -4,3 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+unison-core = { path = "../unison-core" }
+unison-net = { path = "../unison-net" }
+unison-audio = { path = "../unison-audio" }
+unison-library = { path = "../unison-library" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net"] }
+rand = "0.9"
