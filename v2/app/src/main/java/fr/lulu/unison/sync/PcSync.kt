@@ -49,10 +49,23 @@ data class PcPairing(val host: String, val port: Int, val secret: String) {
          * peut avoir des tirets ou des espaces).
          */
         fun parse(text: String): PcPairing? {
+            if (text.trim().startsWith(SCHEME)) return fromLink(text.trim())
             val m = Regex("""^\s*([A-Za-z0-9._-]+)(?::(\d{1,5}))?[\s#/,;]+([A-Za-z0-9\- ]{8,})\s*$""").matchEntire(text) ?: return null
             val port = m.groupValues[2].ifEmpty { DEFAULT_PORT.toString() }.toInt().takeIf { it in 1..65535 } ?: return null
             val secret = normalize(m.groupValues[3])
             return if (secret.length >= 8) PcPairing(m.groupValues[1], port, secret) else null
+        }
+
+        const val SCHEME = "unison://sync"
+
+        /** Le lien du QR code de l'ordinateur : `unison://sync?h=192.168.1.23&p=41414&k=K7QX-M2PD-9T4A`. */
+        private fun fromLink(link: String): PcPairing? {
+            val query = link.substringAfter('?', "").substringBefore('#')
+            val args = query.split('&').mapNotNull { it.split('=', limit = 2).takeIf { kv -> kv.size == 2 }?.let { kv -> kv[0] to java.net.URLDecoder.decode(kv[1], "UTF-8") } }.toMap()
+            val host = args["h"]?.takeIf { Regex("[A-Za-z0-9._-]{1,253}").matches(it) } ?: return null
+            val port = (args["p"] ?: DEFAULT_PORT.toString()).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+            val secret = normalize(args["k"].orEmpty()).takeIf { it.length >= 8 } ?: return null
+            return PcPairing(host, port, secret)
         }
 
         fun normalize(code: String) = code.uppercase().filter { it.isLetterOrDigit() }

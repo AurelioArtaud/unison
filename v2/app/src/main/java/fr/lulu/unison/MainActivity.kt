@@ -238,6 +238,8 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     val playerCovers by remember { derivedStateOf { sheet.progress >= 1f } }
     var togetherOpen by rememberSaveable { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
+    var scanForPc by remember { mutableStateOf(false) }
+    val pairScope = rememberCoroutineScope()
     var menuTrack by remember { mutableStateOf<Track?>(null) }
 
     // Autorisations : la notification au premier titre lancé (c'est là qu'elle sert), le réseau local au moment
@@ -261,6 +263,12 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             else -> action()
         }
     }
+    fun pairPc(raw: String): Boolean {
+        scanning = false; scanForPc = false
+        navController.navigate("settings/synchro") { launchSingleTop = true }
+        pairScope.launch { vm.toast(vm.pcSync.pair(raw) ?: "Ordinateur appairé") }
+        return true
+    }
     fun join(raw: String): Boolean {
         val info = JoinInfo.parse(raw) ?: return false
         scanning = false; togetherOpen = true
@@ -271,6 +279,11 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     LaunchedEffect(incoming) {
         val text = incoming ?: return@LaunchedEffect
         consumeIncoming()
+        // Le QR code de synchro d'un ordinateur, lu par l'appareil photo du système.
+        if (text.startsWith(fr.lulu.unison.sync.PcPairing.SCHEME)) {
+            if (fr.lulu.unison.sync.PcPairing.parse(text) != null) pairPc(text) else vm.toast("QR code de synchro illisible")
+            return@LaunchedEffect
+        }
         // Le quiz Wrapped d'un ami (lien unison://wrapped?d=…), reçu par un partage ou ouvert depuis un message.
         WrappedShare.extract(text)?.let { data ->
             if (WrappedShare.decode(data) != null) navController.navigate("quiz/${Uri.encode(data)}") else vm.toast("Quiz illisible")
@@ -297,6 +310,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             playlist = { pid -> navController.navigate("playlist/$pid") },
             settings = { navController.navigate("settings") },
             settingsPage = { page -> navController.navigate("settings/$page") },
+            scanPc = { scanForPc = true; scanning = true },
             downloads = { navController.navigate("downloads") },
             import = { navController.navigate("import") },
             librarySearch = { navController.navigate("library-search") },
@@ -401,7 +415,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
                     )
                 }
             }
-            if (scanning) ScannerScreen(onResult = { raw -> join(raw) }, onClose = { scanning = false })
+            if (scanning) ScannerScreen(onResult = { raw -> if (scanForPc) pairPc(raw) else join(raw) }, onClose = { scanning = false; scanForPc = false }, pc = scanForPc)
             menuTrack?.let { TrackMenu(it, vm, onDismiss = { menuTrack = null }) }
 
             if (update.isActionable()) {

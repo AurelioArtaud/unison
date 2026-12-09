@@ -81,6 +81,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="unison" android:host="join" />
             </intent-filter>
+            <!-- QR code de synchro affiché par l'application Unison d'un ordinateur -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="unison" android:host="sync" />
+            </intent-filter>
             <!-- Quiz d'un Wrapped partagé par un ami -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

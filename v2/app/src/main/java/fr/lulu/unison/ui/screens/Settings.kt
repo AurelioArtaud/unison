@@ -336,6 +336,7 @@ private fun AboutPage(vm: AppViewModel) {
 @Composable
 private fun SyncPage(vm: AppViewModel) {
     val sync by vm.pcSync.ui.collectAsStateWithLifecycle()
+    val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     var pairing by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
@@ -346,11 +347,13 @@ private fun SyncPage(vm: AppViewModel) {
             Text(
                 "Ce que tu écoutes sur le téléphone apparaît aussi dans l'historique et le Wrapped de l'ordinateur, et inversement. " +
                     "Tout passe par le Wi-Fi local, sans serveur. Sur l'ordinateur, ouvre Réglages > Synchronisation avec le téléphone, " +
-                    "puis recopie l'adresse et le code affichés.",
+                    "puis scanne le QR code affiché (ou saisis l'adresse et le code).",
                 style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.height(14.dp))
-            GlassButton(if (sync.busy) "Connexion…" else "Appairer un ordinateur", { pairing = true }, Modifier.fillMaxWidth(), enabled = !sync.busy)
+            PrimaryButton(if (sync.busy) "Connexion…" else "Scanner le QR code de l'ordinateur", { nav.scanPc() }, Modifier.fillMaxWidth(), enabled = !sync.busy)
+            Spacer(Modifier.height(10.dp))
+            GlassButton("Saisir l'adresse et le code", { pairing = true }, Modifier.fillMaxWidth(), enabled = !sync.busy)
         } else {
             Text("Ordinateur ${p.host}:${p.port}", style = Type.Row, color = Ink.Primary)
             Text(
