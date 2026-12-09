@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,8 @@ import fr.lulu.unison.ui.theme.Ink
 import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private val Good = Color(0xFF4CD27A)
 
@@ -66,7 +69,7 @@ private val Good = Color(0xFF4CD27A)
  * Seul, la partie démarre aussitôt ; pour jouer à plusieurs, on ouvre d'abord la session (« Inviter »).
  */
 @Composable
-fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit) {
+fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit, showInvite: Boolean = true) {
     val nav = LocalNav.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
     val playable = remember(tracks) { tracks.distinctBy { it.title.trim().lowercase() + "|" + it.artist.trim().lowercase() } }
@@ -97,7 +100,7 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             )
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("Inviter", { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
+                if (showInvite) GlassButton("Inviter", { onDismiss(); nav.together() }, Modifier.weight(1f), icon = R.drawable.ic_qrcode_line)
                 PrimaryButton(
                     "Lancer", { vm.startBlindTest(playable, BlindConfig(rounds, clip)); onDismiss() },
                     Modifier.weight(1f), icon = R.drawable.ic_play_fill, enabled = playable.size >= 4,
@@ -105,6 +108,32 @@ fun BlindSetupSheet(tracks: List<Track>, vm: AppViewModel, onDismiss: () -> Unit
             }
             if (playable.size < 4) {
                 Text("Il faut au moins 4 titres différents dans la playlist.", style = Type.Caption, color = Ink.Danger, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+}
+
+/** Choix de la liste sur laquelle jouer (favoris ou playlist d'au moins 4 titres), depuis l'écran Écouter ensemble. */
+@Composable
+fun BlindPlaylistPicker(vm: AppViewModel, onPicked: (List<Track>) -> Unit, onDismiss: () -> Unit) {
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val usable = playlists.filter { it.count >= 4 }
+    Sheet(onDismiss) {
+        Text("Blind test sur…", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (favorites.size >= 4) SheetAction(R.drawable.ic_heart_fill, "Favoris", detail = "${favorites.size}") { onPicked(favorites) }
+            usable.forEach { p ->
+                SheetAction(R.drawable.ic_queue_line, p.name, detail = "${p.count}") {
+                    scope.launch { onPicked(vm.playlistTracks(p.pid).first().map { it.track.toTrack() }) }
+                }
+            }
+            if (usable.isEmpty() && favorites.size < 4) {
+                Text(
+                    "Il faut une playlist (ou des favoris) avec au moins 4 titres.",
+                    style = Type.Body, color = Ink.Secondary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                )
             }
         }
     }

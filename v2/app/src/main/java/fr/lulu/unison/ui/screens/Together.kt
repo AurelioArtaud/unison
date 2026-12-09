@@ -117,6 +117,8 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
     val driftMs by vm.driftMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pickingBlind by remember { mutableStateOf(false) }
+    var blindTracks by remember { mutableStateOf<List<fr.lulu.unison.model.Track>?>(null) }
 
     Column(Modifier.fillMaxSize().background(Ink.Surface).statusBarsPadding().navigationBarsPadding()) {
         TopBar("Écouter ensemble", onBack = onClose)
@@ -209,6 +211,14 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
                         }
                     }
 
+                    if (vm.isHost) {
+                        Spacer(Modifier.height(14.dp))
+                        ChoiceCard(
+                            R.drawable.ic_sparkles_fill, "Lancer un blind test",
+                            "Choisis une playlist : chacun répond depuis son téléphone, avec un classement à la fin.",
+                        ) { pickingBlind = true }
+                    }
+
                     Spacer(Modifier.height(22.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (vm.isHost) GlassButton("Partager l'app", { scope.launch { ApkSharer.share(context) } }, Modifier.weight(1f), icon = R.drawable.ic_share_line)
@@ -222,6 +232,8 @@ fun TogetherScreen(vm: AppViewModel, onShare: (TransportKind) -> Unit, onScan: (
         }
     }
     (busy as? Busy.Failed)?.let { Alert("Ça n'a pas marché", it.message, onDismiss = vm::dismissBusy) }
+    if (pickingBlind) BlindPlaylistPicker(vm, onPicked = { pickingBlind = false; blindTracks = it }, onDismiss = { pickingBlind = false })
+    blindTracks?.let { BlindSetupSheet(it, vm, onDismiss = { blindTracks = null }, showInvite = false) }
 }
 
 @Composable
