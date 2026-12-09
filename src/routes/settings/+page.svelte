@@ -13,9 +13,12 @@
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
   let appId = $state("");
+  let srcs = $state<api.SourceCfg[]>([]);
+  let srcUrl = $state("");
+  let srcBusy = $state(false);
   let browser = $state("");
   const browsers = ["", "firefox", "chrome", "chromium", "brave", "vivaldi", "edge"];
-  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; browser = s.ytCookiesBrowser; });
+  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; srcs = await api.sources(); browser = s.ytCookiesBrowser; });
 
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -27,6 +30,14 @@
   }
 
   async function sys(tray: boolean) { s = await api.setTrayAndCookies(tray, browser); }
+
+  async function addSrc() {
+    if (!srcUrl.trim()) return;
+    srcBusy = true;
+    try { await api.addSource(srcUrl); srcUrl = ""; srcs = await api.sources(); player.toast("Source ajoutée"); }
+    catch (e) { player.toast(String(e)); }
+    srcBusy = false;
+  }
 
   async function discord(enabled: boolean) { s = await api.setDiscord(enabled, appId); }
 
@@ -80,6 +91,15 @@
     </section>
 
     <section class="card glass">
+      <h2>Sources importées</h2>
+      <p class="muted">Ajoute un catalogue externe (adresse HTTPS d'un serveur « addon »). Il apparaît dans la recherche. Unison n'exécute aucun code distant. Dans une session partagée, les titres d'une source que les autres n'ont pas sont retrouvés sur YouTube Music.</p>
+      <div class="join"><input class="field" bind:value={srcUrl} placeholder="https://exemple.com/addon" onkeydown={(e) => e.key === "Enter" && addSrc()} /><button class="btn primary" onclick={addSrc} disabled={srcBusy || !srcUrl.trim()}>Ajouter</button></div>
+      {#each srcs as c (c.id)}
+        <div class="src"><div><b>{c.name}</b><div class="muted small">{c.base}</div></div><button class="btn ghost" onclick={async () => { await api.removeSource(c.id); srcs = await api.sources(); }}>Retirer</button></div>
+      {/each}
+    </section>
+
+    <section class="card glass">
       <h2>Système</h2>
       <label class="toggle"><input type="checkbox" checked={s.tray} onchange={(e) => sys(e.currentTarget.checked)} /><span class="sw"></span>Garder Unison dans la zone de notification à la fermeture</label>
     </section>
@@ -110,5 +130,6 @@
   .toggle { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-weight: 650; cursor: pointer; } .toggle input { display: none; }
   .sw { width: 42px; height: 25px; border-radius: 999px; background: var(--surface-3); position: relative; transition: background 0.25s; } .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: transform 0.3s var(--ease); } input:checked + .sw { background: var(--c1); } input:checked + .sw::after { transform: translateX(17px); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 16px; }
+  .join { display: flex; gap: 8px; } .src { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 12px; } .small { font-size: 12px; user-select: text; }
   .kv { display: flex; gap: 14px; align-items: center; }
 </style>

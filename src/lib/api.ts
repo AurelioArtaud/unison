@@ -68,3 +68,9 @@ export interface Personal { forYou: Track[]; discover: Track[]; similarArtists: 
 export const homePersonal = () => invoke<Personal>("home_personal");
 
 export const setTrayAndCookies = (tray: boolean, browser: string) => invoke<Settings>("set_tray_and_cookies", { tray, browser });
+
+export interface SourceCfg { id: string; name: string; base: string }
+export const sources = () => invoke<SourceCfg[]>("sources");
+export const addSource = (url: string) => invoke<SourceCfg>("add_source", { url });
+export const removeSource = (id: string) => invoke<void>("remove_source", { id });
+export const searchSource = (id: string, query: string) => invoke<Track[]>("search_source", { id, query });

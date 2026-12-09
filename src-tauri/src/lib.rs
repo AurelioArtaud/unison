@@ -18,7 +18,7 @@ pub struct AppState {
     pub ctl: Controller,
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
-    pub settings: settings::Store,
+    pub settings: Arc<settings::Store>,
     pub downloads: downloads::Manager,
     pub presence: Arc<discord::Presence>,
     pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
@@ -51,8 +51,11 @@ pub fn run() {
                 let _ = handle.emit("unison", ev);
             });
             let rt = tauri::async_runtime::handle().inner().clone();
+            let store = Arc::new(store);
+            let lookup_store = store.clone();
             let ctl = Controller::start(
                 Config {
+                    sources: Arc::new(move |id| lookup_store.get().sources.iter().find(|c| c.id == id).map(|c| c.base.clone())),
                     me: Member { id: s.device_id.clone(), name: s.name.clone(), color: s.color, is_host: true },
                     yt_dlp: s.yt_dlp.clone(),
                     downloads_dir: Some(data_dir.join("downloads")),
@@ -127,6 +130,10 @@ pub fn run() {
             commands::palette,
             commands::home_personal,
             commands::set_tray_and_cookies,
+            commands::sources,
+            commands::add_source,
+            commands::remove_source,
+            commands::search_source,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,

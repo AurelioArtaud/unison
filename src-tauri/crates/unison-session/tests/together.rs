@@ -8,7 +8,7 @@ use unison_session::{Config, Controller};
 
 fn ctl(rt: &tokio::runtime::Runtime, id: &str, name: &str) -> Controller {
     Controller::start(
-        Config { me: Member { id: id.into(), name: name.into(), color: 1, is_host: true }, yt_dlp: "false".into(), downloads_dir: None, sink: Sink::Discard { rate: 48_000 } },
+        Config { sources: Arc::new(|_| None), me: Member { id: id.into(), name: name.into(), color: 1, is_host: true }, yt_dlp: "false".into(), downloads_dir: None, sink: Sink::Discard { rate: 48_000 } },
         Arc::new(Library::in_memory().unwrap()),
         Arc::new(|_| {}),
         rt.handle().clone(),

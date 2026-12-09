@@ -19,7 +19,7 @@ fn plays_chains_and_records() {
     let ui: unison_session::UiSink = Arc::new(move |e| ev.lock().unwrap().push(e));
     let lib = Arc::new(Library::in_memory().unwrap());
     let c = Controller::start(
-        Config { me: Member { id: "me".into(), name: "Lulu".into(), color: 1, is_host: true }, yt_dlp: "yt-dlp".into(), downloads_dir: None, sink: Sink::Discard { rate: 48_000 } },
+        Config { sources: Arc::new(|_| None), me: Member { id: "me".into(), name: "Lulu".into(), color: 1, is_host: true }, yt_dlp: "yt-dlp".into(), downloads_dir: None, sink: Sink::Discard { rate: 48_000 } },
         lib.clone(),
         ui,
         rt.handle().clone(),

@@ -16,6 +16,7 @@ pub struct Settings {
     pub discord_enabled: bool,
     pub discord_app_id: String,
     pub tray: bool,
+    pub sources: Vec<SourceCfg>,
     pub yt_cookies_browser: String,
 }
 
@@ -25,8 +26,15 @@ impl Default for Settings {
         let mut r = rand::rng();
         let id: String = (0..16).map(|_| char::from(b"0123456789abcdef"[r.random_range(0..16)])).collect();
         let name = std::env::var("USER").unwrap_or_else(|_| "Moi".into());
-        Self { device_id: id, name, color: 0xFF8B5CF6u32 as i32, bass: 0, volume: 1.0, yt_dlp: "yt-dlp".into(), data_saver: false, accent: None, discord_enabled: false, discord_app_id: String::new(), tray: true, yt_cookies_browser: String::new() }
+        Self { device_id: id, name, color: 0xFF8B5CF6u32 as i32, bass: 0, volume: 1.0, yt_dlp: "yt-dlp".into(), data_saver: false, accent: None, discord_enabled: false, discord_app_id: String::new(), tray: true, sources: vec![], yt_cookies_browser: String::new() }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SourceCfg {
+    pub id: String,
+    pub name: String,
+    pub base: String,
 }
 
 pub struct Store {

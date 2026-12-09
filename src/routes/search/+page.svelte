@@ -13,6 +13,9 @@
   let q = $state("");
   let filter = $state<SearchFilter>("songs");
   let results = $state<YtItem[]>([]);
+  let srcList = $state<api.SourceCfg[]>([]);
+  let srcId = $state<string | null>(null);
+  let srcTracks = $state<Track[]>([]);
   let mine = $state<Track[]>([]);
   let sugg = $state<string[]>([]);
   let busy = $state(false);
@@ -23,6 +26,7 @@
   let input: HTMLInputElement;
 
   $effect(() => { input?.focus(); });
+  $effect(() => { api.sources().then((v) => (srcList = v)); });
 
   function typing() {
     clearTimeout(timer);
@@ -37,11 +41,16 @@
     recent = [text, ...recent.filter((r) => r !== text)].slice(0, 8);
     localStorage.setItem("recent-searches", JSON.stringify(recent));
     api.searchLibrary(text).then((t) => (mine = t.slice(0, 6))).catch(() => {});
+    if (srcId) {
+      try { srcTracks = await api.searchSource(srcId, text); } catch (e) { player.toast("Source : " + e); srcTracks = []; }
+      busy = false; return;
+    }
     try { results = await api.search(text, f); } catch (e) { player.toast("Recherche impossible : " + e); results = []; }
     busy = false;
   }
 
-  function setFilter(f: SearchFilter) { filter = f; if (searched) run(searched, f); }
+  function setFilter(f: SearchFilter) { srcId = null; filter = f; if (searched) run(searched, f); }
+  function setSource(id: string) { srcId = id; if (searched) run(searched); }
   const tracks = $derived(songs(results));
 </script>
 
@@ -61,12 +70,15 @@
   </div>
 
   <div class="chips">
-    {#each filters as f}<button class="chip" class:active={filter === f.id} onclick={() => setFilter(f.id)}>{f.label}</button>{/each}
+    {#each filters as f}<button class="chip" class:active={!srcId && filter === f.id} onclick={() => setFilter(f.id)}>{f.label}</button>{/each}
+    {#each srcList as c}<button class="chip src" class:active={srcId === c.id} onclick={() => setSource(c.id)}>{c.name}</button>{/each}
   </div>
 
   {#if busy}
     <div class="muted center">Recherche…</div>
-  {:else if searched && !results.length}
+  {:else if searched && srcId && !srcTracks.length}
+    <div class="muted center">Aucun résultat dans cette source.</div>
+  {:else if searched && !srcId && !results.length}
     <div class="muted center">Aucun résultat pour « {searched} ».</div>
   {:else if !searched}
     <div class="hint">
@@ -83,7 +95,9 @@
     </section>
   {/if}
 
-  {#if results.length && !busy}
+  {#if srcId && srcTracks.length && !busy}
+    <section class="section">{#each srcTracks as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(srcTracks, i)} />{/each}</section>
+  {:else if results.length && !busy}
     <section class="section">
       {#if filter === "songs"}
         {#each tracks as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(tracks, i)} />{/each}

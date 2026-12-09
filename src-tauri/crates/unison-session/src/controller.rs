@@ -63,10 +63,15 @@ pub struct Controller {
     pub resolver: Resolver,
     pub lib: Arc<Library>,
     pub rt: tokio::runtime::Handle,
+    meta: Arc<Mutex<HashMap<String, Track>>>,
     pub net: Arc<Mutex<Option<crate::together::Link>>>,
 }
 
+/// Adresse de base d'une source importée, d'après son identifiant.
+pub type SourceLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
 pub struct Config {
+    pub sources: SourceLookup,
     pub me: Member,
     pub yt_dlp: String,
     pub downloads_dir: Option<std::path::PathBuf>,
@@ -85,7 +90,31 @@ impl Controller {
         let resolver = Resolver::new(cfg.yt_dlp);
         let dl_dir = cfg.downloads_dir.clone();
         let (r2, h2) = (resolver.clone(), rt.clone());
+        let meta: Arc<Mutex<HashMap<String, Track>>> = Default::default();
+        let (meta2, yt2, sources, addon) = (meta.clone(), yt.clone(), cfg.sources.clone(), unison_net::addon::AddonClient::new(yt.http().clone()));
         let opener: Opener = Arc::new(move |id| {
+            let mut id = id.to_string();
+            if let Some((cfg_id, tid)) = unison_net::addon::split_id(&id) {
+                let via_source = sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok());
+                if let Some(info) = via_source {
+                    let src = HttpSource::open(info.url.to_string(), info.headers, None).map_err(|e| e.to_string())?;
+                    return Ok(Box::new(src) as _);
+                }
+                // Source absente ou en échec : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
+                let t = meta2.lock().unwrap().get(&id).cloned().ok_or("Source indisponible")?;
+                let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
+                let hits = h2.block_on(yt2.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs)).map_err(|e| e.to_string())?;
+                let best = hits
+                    .into_iter()
+                    .filter_map(|i| if let unison_net::parser::YtItem::Song(x) = i { Some(x) } else { None })
+                    .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000)
+                    .map(|x| (unison_core::csv_import::score(&en, &x.title, &x.artist), x))
+                    .filter(|(sc, _)| *sc >= 60)
+                    .max_by_key(|(sc, _)| *sc)
+                    .ok_or("Titre introuvable sur YouTube Music")?;
+                id = best.1.id;
+            }
+            let id = id.as_str();
             if let Some(dir) = &dl_dir {
                 let p = dir.join(format!("{id}.m4a"));
                 if p.exists() {
@@ -131,6 +160,7 @@ impl Controller {
             resolver,
             lib,
             rt: rt.clone(),
+            meta,
             net: Arc::new(Mutex::new(None)),
         };
         let c2 = c.clone();
@@ -306,6 +336,7 @@ impl Controller {
                 let have = st.preloaded.as_ref().map(|p| &p.1) == Some(&next.uid);
                 if !have && !st.failed_preload.contains(&next.uid) && st.cur.is_some() {
                     let tok = Self::alloc(&mut st, &next.uid);
+                    self.meta.lock().unwrap().insert(next.track.id.clone(), next.track.clone());
                     st.preloaded = Some((tok, next.uid.clone()));
                     self.engine.preload(tok, &next.track.id);
                 }
@@ -351,6 +382,7 @@ impl Controller {
 
     fn start_track(&self, st: &mut State, item: &QueueItem, start_ms: i64) {
         let tok = Self::alloc(st, &item.uid);
+        self.meta.lock().unwrap().insert(item.track.id.clone(), item.track.clone());
         st.cur = Some((tok, item.uid.clone()));
         st.preloaded = None;
         st.loading = true;
