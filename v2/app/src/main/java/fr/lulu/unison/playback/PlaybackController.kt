@@ -161,6 +161,11 @@ class PlaybackController(
     /** Renfort des graves de ce téléphone, réglé à chaud depuis les réglages. */
     private val bass = BassBoostProcessor()
 
+    /** Minuteur de sommeil (écoute seul uniquement). */
+    val sleep = SleepTimer()
+    /** Part du volume laissée par le fondu du minuteur : 1 hors minuteur. */
+    private var sleepGain = 1f
+
     private enum class LeadKind { NONE, SEEK, START }
 
     val exo: ExoPlayer by lazy { buildPlayer() }
@@ -628,6 +633,7 @@ class PlaybackController(
 
     /** Toutes les [TICK_MS] : seul, l'ancre suit le lecteur ; à plusieurs, le lecteur suit l'ancre. */
     private fun tick() {
+        sleepTick()
         val item = loaded ?: return
         val s = sessions.snapshot.value
         val a = s.anchor
@@ -778,7 +784,30 @@ class PlaybackController(
     private fun applyVolume() {
         val id = loaded?.track?.id ?: return
         val db = loudness[id]
-        exo.volume = if (settings.normalizeVolume && db != null && db > 0) 10.0.pow(-db / 20.0).toFloat().coerceIn(0.2f, 1f) else 1f
+        val base = if (settings.normalizeVolume && db != null && db > 0) 10.0.pow(-db / 20.0).toFloat().coerceIn(0.2f, 1f) else 1f
+        exo.volume = base * sleepGain
+    }
+
+    /** Fait baisser le son à l'approche de l'arrêt, puis arrête la musique ; annule le minuteur si on se met à écouter à plusieurs. */
+    private fun sleepTick() {
+        if (sleep.state.value == null) {
+            if (sleepGain != 1f) { sleepGain = 1f; applyVolume() }
+            return
+        }
+        // À plusieurs, une pause concerne tout le monde : le minuteur d'un seul ne doit pas couper les autres.
+        if (sessions.snapshot.value.shared) { sleep.cancel(); sleepGain = 1f; applyVolume(); return }
+        if (sleep.due()) { stopForSleep(); return }
+        val gain = sleep.gain()
+        if (gain != sleepGain) { sleepGain = gain; applyVolume() }
+    }
+
+    /** Met la musique en pause, puis rend le volume : la prochaine écoute ne repart pas en sourdine. */
+    private fun stopForSleep() {
+        sleep.cancel()
+        sessions.send(Cmd.Pause)
+        exo.pause()
+        sleepGain = 1f
+        applyVolume()
     }
 
     private val listener = object : Player.Listener {
@@ -787,6 +816,8 @@ class PlaybackController(
             if (playbackState == Player.STATE_ENDED) {
                 val uid = loaded?.uid ?: return
                 if (sessions.isHost) sessions.local.trackEnded(uid)
+                // « À la fin du titre » : la session a avancé, on met aussitôt le suivant en pause.
+                if (sleep.trackEnded()) stopForSleep()
             }
         }
 
@@ -799,6 +830,7 @@ class PlaybackController(
             select(next)
             // L'hôte fait avancer la session ; l'ancre arrive sur le titre que le lecteur joue déjà.
             if (sessions.isHost) sessions.local.trackEnded(previous.uid)
+            if (sleep.trackEnded()) stopForSleep()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

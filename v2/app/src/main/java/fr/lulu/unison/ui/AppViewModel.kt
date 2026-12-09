@@ -158,6 +158,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val player = graph.playback.state
     val driftMs = graph.playback.driftMs
 
+    /** Minuteur de sommeil armé, ou null. Il ne sert qu'en écoute seul. */
+    val sleepTimer = graph.playback.sleep.state
+    fun sleepTimerRemainingMs(): Long? = graph.playback.sleep.remainingMs()
+    fun startSleepTimer(minutes: Int) {
+        graph.playback.sleep.startIn(minutes)
+        toast(if (minutes == 60) "La musique s'arrêtera dans 1 heure" else "La musique s'arrêtera dans $minutes min")
+    }
+    fun sleepAtTrackEnd() { graph.playback.sleep.startAtTrackEnd(); toast("La musique s'arrêtera à la fin du titre") }
+    fun cancelSleepTimer() { graph.playback.sleep.cancel(); toast("Minuteur désactivé") }
+
     // Morceaux du snapshot de session, pour que chaque écran ne se recompose qu'à ce qui le concerne
     // (le snapshot entier change à chaque mouvement de file, d'ancre ou de membre).
     /** Titre en cours, ou null quand rien ne joue. */
