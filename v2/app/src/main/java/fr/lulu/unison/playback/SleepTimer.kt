@@ -19,7 +19,7 @@ class SleepTimer(private val now: () -> Long = System::currentTimeMillis) {
 
     /** Arrête la musique dans [minutes] minutes (remplace un minuteur déjà armé). */
     fun startIn(minutes: Int) {
-        _state.value = SleepState(now() + minutes.coerceAtLeast(1) * 60_000L)
+        _state.value = SleepState(now() + minutes.coerceIn(1, MAX_MIN) * 60_000L)
     }
 
     /** Arrête la musique quand le titre en cours se termine. */
@@ -60,6 +60,8 @@ class SleepTimer(private val now: () -> Long = System::currentTimeMillis) {
 
     companion object {
         const val FADE_MS = 15_000L
+        /** Durée maximale d'un minuteur : 12 heures. */
+        const val MAX_MIN = 720
         val PRESETS_MIN = listOf(5, 15, 30, 45, 60)
     }
 }

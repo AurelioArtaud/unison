@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,10 @@ fun rememberSleepLabel(vm: AppViewModel): String? {
             val left = vm.sleepTimerRemainingMs()
             value = when {
                 left == null -> "Fin du titre"
+                left >= 3_600_000 -> {
+                    val minutes = (left + 59_999) / 60_000
+                    if (minutes % 60 == 0L) "${minutes / 60} h" else "${minutes / 60} h ${"%02d".format(minutes % 60)}"
+                }
                 left >= 60_000 -> "${(left + 59_999) / 60_000} min"
                 else -> "${(left + 999) / 1_000} s"
             }
@@ -39,6 +46,16 @@ fun rememberSleepLabel(vm: AppViewModel): String? {
 @Composable
 fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val label = rememberSleepLabel(vm)
+    var custom by remember { mutableStateOf(false) }
+    if (custom) {
+        TextPrompt(
+            "Durée du minuteur", "Minutes (1 à ${SleepTimer.MAX_MIN})", confirm = "Lancer", numeric = true,
+            onDismiss = { custom = false },
+        ) { text ->
+            val minutes = text.toIntOrNull()?.takeIf { it >= 1 }
+            if (minutes != null) { vm.startSleepTimer(minutes.coerceAtMost(SleepTimer.MAX_MIN)); onDismiss() }
+        }
+    }
     Sheet(onDismiss) {
         Text("Minuteur de sommeil", style = Type.Heading, color = Ink.Primary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
         Text(
@@ -49,6 +66,7 @@ fun SleepTimerSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             SleepTimer.PRESETS_MIN.forEach { min ->
                 SheetAction(R.drawable.ic_time_line, if (min == 60) "1 heure" else "$min minutes") { vm.startSleepTimer(min); onDismiss() }
             }
+            SheetAction(R.drawable.ic_edit_line, "Durée personnalisée…") { custom = true }
             SheetAction(R.drawable.ic_music_line, "À la fin du titre") { vm.sleepAtTrackEnd(); onDismiss() }
             if (label != null) SheetAction(R.drawable.ic_close_line, "Désactiver le minuteur", tint = Ink.Danger) { vm.cancelSleepTimer(); onDismiss() }
         }

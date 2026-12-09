@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -187,6 +188,8 @@ fun TextPrompt(
     hint: String,
     confirm: String,
     initial: String = "",
+    /** Saisie d'un nombre : clavier numérique, chiffres seulement (4 au plus). */
+    numeric: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -200,11 +203,12 @@ fun TextPrompt(
             if (value.text.isEmpty()) Text(hint, style = Type.Row, color = Ink.Tertiary)
             BasicTextField(
                 value = value,
-                onValueChange = { value = it.copy(text = it.text.take(60)) },
+                onValueChange = { value = if (numeric) it.copy(text = it.text.filter(Char::isDigit).take(4)) else it.copy(text = it.text.take(60)) },
                 singleLine = true,
                 textStyle = Type.Row.copy(color = Ink.Primary),
                 cursorBrush = SolidColor(Ink.Accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
+                keyboardOptions = if (numeric) KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Number)
+                else KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
                 keyboardActions = KeyboardActions(onDone = { if (value.text.isNotBlank()) onConfirm(value.text.trim()) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(requester),
             )

@@ -50,6 +50,15 @@ class SleepTimerTest {
         assertEquals(30 * 60_000L, timer.remainingMs())
     }
 
+    @Test fun customDurationsWork_andAreBounded() {
+        timer.startIn(27)
+        assertEquals(27 * 60_000L, timer.remainingMs())
+        timer.startIn(0) // au moins une minute
+        assertEquals(60_000L, timer.remainingMs())
+        timer.startIn(100_000) // au plus 12 heures
+        assertEquals(SleepTimer.MAX_MIN * 60_000L, timer.remainingMs())
+    }
+
     @Test fun cancelDisarms() {
         timer.startIn(5)
         timer.cancel()
