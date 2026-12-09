@@ -62,6 +62,12 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - A Downloads screen shows progress, lets you pause, resume and delete, and tells you how much space is used. An option restricts downloads to Wi-Fi.
 - Offline, the queue skips tracks that are not downloaded and jumps to the next available one.
 
+### 🎁 Wrapped
+- **A Wrapped every month**, ready on the 1st of the next month, and **a full-year Wrapped in early January**. The current month and year are available as a preview. A banner on the home screen announces a new one.
+- Told as full-screen **stories** (tap to move, hold to pause, they advance on their own): minutes listened, top artist, top artists and tracks, your hours and favourite weekday, new artists discovered, your best month (year only) and your listener profile, with animated backgrounds, count-ups, staggered reveals, spinning rings, growing charts and confetti ("Reduce animations" turns them off).
+- **Share a quiz with other Unison users**: "Challenge my friends" sends a `unison://wrapped?d=…` link (a few hundred characters, everything is inside it, no server) that opens a quiz about your listening in their Unison: who is the top artist, the top track, when do you listen, how many minutes… with a score at the end.
+- Computed on the phone from a log of each play (`wrapped.db`, included in Android backup). Listening time is estimated: a track skipped early only counts for the time it was played. Plays made before this version are not in the log.
+
 ### 🔁 Import your library
 - Import a **CSV export** from another service (for example from [TuneMyMusic](https://www.tunemymusic.com), Deezer format included) from Settings or the Library.
 - Liked tracks go to your favourites, each playlist becomes a Unison playlist, artists become follows.

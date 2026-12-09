@@ -78,6 +78,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import fr.lulu.unison.wrapped.Wrapped
+import fr.lulu.unison.wrapped.WrappedCard
+import fr.lulu.unison.wrapped.WrappedPeriod
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 
 /** Chargement d'une page du catalogue. */
@@ -109,6 +113,12 @@ sealed interface Busy {
     data class Joining(val hostName: String) : Busy
     data class Failed(val message: String) : Busy
 }
+
+/** Un Wrapped de la liste : sa période, son nombre d'écoutes, s'il est prêt (période finie) et s'il a déjà été ouvert. */
+data class WrappedEntry(val period: WrappedPeriod, val plays: Int, val ready: Boolean, val seen: Boolean)
+
+/** Les Wrapped qui ont de quoi raconter, les plus récents d'abord, et celui à annoncer sur l'accueil. */
+data class WrappedHome(val entries: List<WrappedEntry> = emptyList(), val banner: WrappedEntry? = null)
 
 /** Ce que l'accueil montre de la session : écoute partagée, nombre de membres, nom de l'hôte. */
 data class SessionSummary(val shared: Boolean, val members: Int, val hostName: String) {
@@ -272,7 +282,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = null
     }
 
-    fun onResume() = updates.resumeAfterPermission()
+    fun onResume() {
+        updates.resumeAfterPermission()
+        wrappedTick.value++
+    }
 
     // --- Lecture ---
 
@@ -375,6 +388,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun renamePlaylist(pid: Long, name: String) = viewModelScope.launch { if (name.isNotBlank()) library.renamePlaylist(pid, name) }
     fun deletePlaylist(pid: Long) = viewModelScope.launch { library.deletePlaylist(pid) }
     fun clearHistory() = viewModelScope.launch { library.clearHistory() }
+
+    // --- Wrapped ---
+
+    private val wrappedTick = MutableStateFlow(0)
+
+    /**
+     * Un Wrapped par mois écoulé et un par année écoulée, prêts dès le 1er du mois suivant (le 1er janvier pour
+     * l'année) ; le mois et l'année en cours ne sont qu'un aperçu. Seules les périodes qui ont assez d'écoutes
+     * y figurent. [WrappedHome.banner] : le plus récent Wrapped prêt qu'on n'a pas encore ouvert.
+     */
+    val wrappedHome: StateFlow<WrappedHome> = combine(graph.wrapped.firstPlay, graph.prefs.wrappedSeen, wrappedTick) { first, seen, _ ->
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val entries = WrappedPeriod.all(first, now, zone).mapNotNull { period ->
+            val plays = graph.wrapped.count(period)
+            if (plays < fr.lulu.unison.wrapped.WrappedStats.MIN_PLAYS) null
+            else WrappedEntry(period, plays, ready = period.isOver(now, zone), seen = period.key in seen)
+        }
+        WrappedHome(entries, entries.firstOrNull { it.ready && !it.seen })
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, WrappedHome())
+
+    /** Le Wrapped d'une période, calculé sur le téléphone ; null s'il n'y a pas assez d'écoutes. */
+    suspend fun wrapped(key: String): Wrapped? {
+        val period = WrappedPeriod.parse(key) ?: return null
+        return withContext(Dispatchers.IO) { graph.wrapped.build(period) }
+    }
+
+    /** Un Wrapped terminé qu'on vient d'ouvrir n'est plus annoncé sur l'accueil. */
+    fun markWrappedSeen(key: String) = viewModelScope.launch {
+        val period = WrappedPeriod.parse(key) ?: return@launch
+        if (period.isOver(System.currentTimeMillis(), ZoneId.systemDefault())) graph.prefs.markWrappedSeen(key)
+    }
+
+    /** Ce qu'on envoie à un ami pour son quiz : le résumé de ce Wrapped, sous le nom du profil. */
+    fun wrappedCard(w: Wrapped): WrappedCard = WrappedCard.of(w, profile.value?.name.orEmpty())
+
+    /** Efface le journal d'écoutes : les Wrapped déjà passés disparaissent avec lui. */
+    fun clearWrappedData() = viewModelScope.launch(Dispatchers.IO) { graph.wrapped.clear() }
 
     /** Garde ces titres sur le téléphone pour les écouter sans réseau. */
     fun download(tracks: List<Track>) {

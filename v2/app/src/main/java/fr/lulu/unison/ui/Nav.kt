@@ -28,6 +28,12 @@ class Nav(
     /** Recherche dans la bibliothèque (favoris, playlists, téléchargements, historique). */
     val librarySearch: () -> Unit,
     val together: () -> Unit,
+    /** La liste des Wrapped (un par mois, un par année). */
+    val wrapped: () -> Unit,
+    /** Un Wrapped, d'après la clé de sa période (voir WrappedPeriod.key). */
+    val wrappedStory: (key: String) -> Unit,
+    /** Le quiz d'un Wrapped, d'après les données d'un lien de partage (voir WrappedShare). */
+    val quiz: (data: String) -> Unit,
     /** Ouvre le menu d'un titre (lire ensuite, favoris, playlist…). */
     val trackMenu: (Track) -> Unit,
 ) {
