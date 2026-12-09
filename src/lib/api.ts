@@ -47,3 +47,14 @@ export const mostPlayed = (limit = 30) => invoke<Track[]>("most_played", { limit
 export const clearHistory = () => invoke<void>("clear_history");
 export const searchLibrary = (query: string) => invoke<Track[]>("search_library", { query });
 export const homeShortcuts = () => invoke<{ items: PlayContext[] }>("home_shortcuts");
+
+import type { TogetherStatus } from "./types";
+export const togetherHost = () => invoke<string>("together_host");
+export const togetherJoin = (uri: string) => invoke<void>("together_join", { uri });
+export const togetherLeave = () => invoke<void>("together_leave");
+export const togetherStatus = () => invoke<TogetherStatus>("together_status");
+
+export interface DownloadRow { track: Track; state: number; bytes: number; totalBytes: number; itag: number; addedAt: number }
+export const downloadTracks = (tracks: Track[]) => invoke<void>("download_tracks", { tracks });
+export const downloads = () => invoke<DownloadRow[]>("downloads");
+export const deleteDownload = (id: string) => invoke<void>("delete_download", { id });

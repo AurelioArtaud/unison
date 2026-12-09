@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ListStart, ListPlus, Heart, ListMusic, Link, Plus, ChevronRight, Play } from "@lucide/svelte";
+  import { ListStart, ListPlus, Heart, ListMusic, Link, Plus, ChevronRight, Play, Download } from "@lucide/svelte";
+  import * as api from "../api";
   import { menu } from "../ui.svelte";
   import { player } from "../player.svelte";
 
@@ -31,6 +32,7 @@
         {/each}
       </div>
     {/if}
+    <button onclick={() => run(() => { api.downloadTracks([t]); player.toast("Téléchargement lancé"); })}><Download size={17} />Télécharger</button>
     <button onclick={() => menu.copyLink()}><Link size={17} />Copier le lien</button>
     {#if menu.extra.length}<div class="sep"></div>{/if}
     {#each menu.extra as x}

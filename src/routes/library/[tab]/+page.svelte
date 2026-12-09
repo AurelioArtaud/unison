@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { Play, Shuffle, Plus, Heart, Download } from "@lucide/svelte";
+  import { Play, Shuffle, Plus, Heart, Download, Trash2, TriangleAlert } from "@lucide/svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { onMount } from "svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
   import TrackRow from "$lib/components/TrackRow.svelte";
@@ -16,6 +18,7 @@
   let lists = $state<PlaylistSummary[]>([]);
   let albums = $state<Saved[]>([]);
   let artists = $state<Subscription[]>([]);
+  let dls = $state<api.DownloadRow[]>([]);
   let naming = $state(false);
   let name = $state("");
 
@@ -25,8 +28,20 @@
     else if (t === "playlists") api.playlists().then((v) => (lists = v));
     else if (t === "albums") api.saved().then((v) => (albums = v));
     else if (t === "artists") api.subscriptions().then((v) => (artists = v));
+    else if (t === "downloads") api.downloads().then((v) => (dls = v));
   });
 
+  onMount(() => {
+    let un: (() => void) | undefined;
+    listen<{ id: string; state: number; bytes: number; total: number }>("downloads", (e) => {
+      const p = e.payload;
+      dls = dls.map((d) => (d.track.id === p.id ? { ...d, state: p.state, bytes: p.bytes, totalBytes: p.total || d.totalBytes } : d));
+      if (p.state === 3 || p.state === 4) api.downloads().then((v) => (dls = v));
+    }).then((u) => (un = u));
+    return () => un?.();
+  });
+  const done = $derived(dls.filter((d) => d.state === 3).map((d) => d.track));
+  const mb = (n: number) => (n / 1048576).toFixed(1) + " Mo";
   const favCtx = { key: "fav", kind: "favorites", title: "Favoris", subtitle: "", thumbnail: "" };
 
   async function create() {
@@ -46,6 +61,9 @@
         <button class="btn primary" onclick={() => player.play(favs, 0, false, favCtx)}><Play size={18} fill="currentColor" />Lire</button>
         <button class="btn" onclick={() => player.play(favs, 0, true, favCtx)}><Shuffle size={17} />Aléatoire</button>
       </div>
+    {/if}
+    {#if tab === "downloads" && done.length}
+      <div class="acts"><button class="btn primary" onclick={() => player.play(done, 0, false, { key: "dl", kind: "downloads", title: "Téléchargements", subtitle: "", thumbnail: "" })}><Play size={18} fill="currentColor" />Lire</button></div>
     {/if}
     {#if tab === "playlists"}
       <button class="btn primary" onclick={() => (naming = true)}><Plus size={18} />Nouvelle playlist</button>
@@ -82,12 +100,27 @@
     </div>
     {#if !artists.length}<div class="empty"><h2>Aucun artiste suivi</h2><p class="muted">Suis un artiste depuis sa page pour nourrir ton accueil et la radio.</p></div>{/if}
   {:else}
-    <div class="empty"><Download size={42} /><h2>Téléchargements</h2><p class="muted">Bientôt : écoute tes titres hors ligne.</p></div>
+    {#each dls as d, i (d.track.id)}
+      <div class="dl">
+        <div class="main">
+          <TrackRow track={d.track} index={i} showAlbum={false} onplay={() => d.state === 3 && player.play(done, done.findIndex((t) => t.id === d.track.id))} />
+          {#if d.state === 1 || d.state === 0}<div class="bar"><i style="width:{d.totalBytes ? (d.bytes / d.totalBytes) * 100 : 5}%"></i></div>{/if}
+        </div>
+        <span class="st muted">
+          {#if d.state === 3}{mb(d.totalBytes)}{:else if d.state === 4}<TriangleAlert size={15} /> Échec{:else if d.state === 0}En attente{:else}{mb(d.bytes)}{/if}
+        </span>
+        <button class="icon-btn" aria-label="Supprimer" onclick={async () => { await api.deleteDownload(d.track.id); dls = dls.filter((x) => x.track.id !== d.track.id); }}><Trash2 size={17} /></button>
+      </div>
+    {:else}
+      <div class="empty"><Download size={42} /><h2>Aucun téléchargement</h2><p class="muted">Utilise le menu ⋮ d'un titre ou le bouton de téléchargement d'un album pour l'écouter hors ligne.</p></div>
+    {/each}
   {/if}
 </div>
 
 <style>
-  .acts { display: flex; gap: 10px; } .sub { margin: -10px 0 14px; }
+  .acts { display: flex; gap: 10px; }
+  .dl { display: flex; align-items: center; gap: 10px; } .dl .main { flex: 1; position: relative; min-width: 0; } .st { font-size: 12px; width: 84px; text-align: right; display: flex; gap: 5px; align-items: center; justify-content: flex-end; }
+  .bar { position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px; background: var(--surface-2); overflow: hidden; } .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width 0.3s; } .sub { margin: -10px 0 14px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, 176px); gap: 28px 24px; padding: 10px; }
   .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 100px 0; color: var(--faint); } .empty h2 { color: var(--text); }
   .naming { display: flex; gap: 10px; padding: 12px; border-radius: 999px; max-width: 560px; margin-bottom: 24px; }

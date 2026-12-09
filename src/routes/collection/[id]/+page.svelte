@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { Play, Shuffle, BookmarkPlus, BookmarkCheck, ListPlus } from "@lucide/svelte";
+  import { Play, Shuffle, BookmarkPlus, BookmarkCheck, ListPlus, Download } from "@lucide/svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
   import TrackRow from "$lib/components/TrackRow.svelte";
@@ -55,6 +55,7 @@
           <button class="btn primary" onclick={() => player.play(data!.tracks, 0, false, ctx)} disabled={!data.tracks.length}><Play size={18} fill="currentColor" />Lire</button>
           <button class="btn" onclick={() => player.play(data!.tracks, 0, true, ctx)} disabled={!data.tracks.length}><Shuffle size={17} />Aléatoire</button>
           <button class="btn" onclick={toggleSave}>{#if saved}<BookmarkCheck size={17} />Enregistré{:else}<BookmarkPlus size={17} />Enregistrer{/if}</button>
+          <button class="icon-btn" onclick={() => { api.downloadTracks(data!.tracks); player.toast(`Téléchargement de ${data!.tracks.length} titres`); }} aria-label="Télécharger"><Download size={20} /></button>
           <button class="icon-btn" onclick={() => { player.cmd({ t: "addMany", tracks: data!.tracks }); player.toast("Ajouté à la file"); }} aria-label="Ajouter à la file"><ListPlus size={20} /></button>
         </div>
       </div>

@@ -293,3 +293,23 @@ pub fn together_leave(s: State<'_, AppState>) {
 pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus {
     unison_session::together_status(&s.ctl)
 }
+
+// ---- téléchargements ----
+
+#[tauri::command]
+pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Vec<Track>) {
+    for t in tracks {
+        s.downloads.enqueue(app.clone(), s.lib.clone(), s.ctl.resolver.clone(), s.ctl.yt.http().clone(), t);
+    }
+}
+
+#[tauri::command]
+pub fn downloads(s: State<'_, AppState>) -> R<Vec<Download>> {
+    s.lib.downloads().map_err(e)
+}
+
+#[tauri::command]
+pub fn delete_download(s: State<'_, AppState>, id: String) -> R<()> {
+    s.downloads.remove(&id);
+    s.lib.delete_download(&id).map_err(e)
+}

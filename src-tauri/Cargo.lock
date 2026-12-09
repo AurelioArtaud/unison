@@ -5372,6 +5372,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "rand 0.9.5",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "souvlaki",
@@ -5379,6 +5380,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tokio",
+ "tokio-util",
  "unison-audio",
  "unison-core",
  "unison-library",
