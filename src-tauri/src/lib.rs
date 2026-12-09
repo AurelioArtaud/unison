@@ -1,4 +1,6 @@
 mod commands;
+#[cfg(target_os = "linux")]
+mod mpris;
 mod palette;
 mod settings;
 
@@ -29,7 +31,15 @@ pub fn run() {
             let s = store.get();
             let lib = Arc::new(Library::open(&data_dir.join("library.db")).map_err(|e| e.to_string())?);
             let handle = app.handle().clone();
+            #[cfg(target_os = "linux")]
+            let mpris: Arc<std::sync::OnceLock<mpris::Mpris>> = Arc::new(std::sync::OnceLock::new());
+            #[cfg(target_os = "linux")]
+            let mpris_ui = mpris.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
+                #[cfg(target_os = "linux")]
+                if let Some(m) = mpris_ui.get() {
+                    m.on_event(&ev);
+                }
                 let _ = handle.emit("unison", ev);
             });
             let rt = tauri::async_runtime::handle().inner().clone();
@@ -44,6 +54,10 @@ pub fn run() {
                 ui,
                 rt,
             )?;
+            #[cfg(target_os = "linux")]
+            if let Some(m) = mpris::Mpris::new(ctl.clone()) {
+                let _ = mpris.set(m);
+            }
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());

@@ -42,7 +42,7 @@
       <div class="info">
         <div class="titles">
           <h1 class="clamp2">{t?.title ?? ""}</h1>
-          <div class="artist ellipsis">{t?.artist ?? ""}{#if t?.album}<span class="muted"> · {t.album}</span>{/if}</div>
+          <div class="artist ellipsis">{t?.artist ?? ""}{#if t?.album}<span class="muted">&nbsp;· {t.album}</span>{/if}</div>
         </div>
         {#if t}<button class="icon-btn" class:on={fav} onclick={() => player.toggleFav(t)} aria-label="Favori"><Heart size={24} fill={fav ? "currentColor" : "none"} /></button>{/if}
       </div>

@@ -30,6 +30,7 @@
     <div class="view">{@render children()}</div>
   {/key}
 </main>
+<div class="fade"></div>
 <PlayerBar />
 <NowPlaying />
 <ContextMenu />
@@ -40,5 +41,6 @@
     background: radial-gradient(60vw 50vh at 85% -10%, color-mix(in srgb, var(--c1) 26%, transparent), transparent 70%),
                 radial-gradient(50vw 45vh at 10% 110%, color-mix(in srgb, var(--c2) 18%, transparent), transparent 70%); }
   main { position: relative; z-index: 1; margin-left: calc(var(--sidebar) + 4px); height: 100vh; overflow-y: auto; scroll-behavior: smooth; }
+  .fade { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 92%, transparent) 70%); }
   .view { animation: fade-up 0.45s var(--ease) both; }
 </style>
