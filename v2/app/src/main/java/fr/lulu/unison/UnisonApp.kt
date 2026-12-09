@@ -32,6 +32,7 @@ import fr.lulu.unison.source.SourceResolver
 import fr.lulu.unison.source.YouTubeSource
 import fr.lulu.unison.ui.kawarp.KawarpBlur
 import fr.lulu.unison.update.UpdateManager
+import fr.lulu.unison.wrapped.WrappedLog
 import fr.lulu.unison.youtube.HomeCache
 import fr.lulu.unison.youtube.SectionsCache
 import fr.lulu.unison.youtube.TrackListCache
@@ -101,6 +102,8 @@ class AppGraph(app: Application) {
         shared = { sessions.snapshot.value.shared },
     )
     val library = Library(app)
+    /** Chaque écoute, datée : la matière des Wrapped (mensuels et annuel). */
+    val wrapped = WrappedLog(app)
     /** D'où vient la file en cours (playlist, album…), pour l'historique et l'accueil. */
     val nowPlaying = NowPlayingContext(File(app.noBackupFilesDir, "now-playing.json"))
     val lyrics = LyricsRepository(http, File(app.filesDir, "offline/lyrics"))
@@ -138,6 +141,7 @@ class AppGraph(app: Application) {
                     // Rattaché à la playlist ou à l'album d'où la file a été lancée ; la radio n'est rattachée à rien.
                     val radio = item.addedBy == QueueItem.AUTO
                     library.recordPlay(item.track, if (radio) null else nowPlaying.contextOf(item.track.id), radio)
+                    runCatching { wrapped.record(item.track, System.currentTimeMillis()) }
                 }
             }
         }

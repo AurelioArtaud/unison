@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.youtube.Quality
@@ -72,6 +73,7 @@ class Prefs(private val context: Context) {
     private val kSource = stringPreferencesKey("active_source")
     private val kFallback = booleanPreferencesKey("fallback_youtube")
     private val kReduceMotion = booleanPreferencesKey("reduce_motion")
+    private val kWrappedSeen = stringSetPreferencesKey("wrapped_seen")
 
     val profile: Flow<Profile> = context.store.data.map { p ->
         Profile(deviceId, p[kName]?.ifBlank { null } ?: defaultName(), p[kColor] ?: AvatarColors[5])
@@ -92,6 +94,11 @@ class Prefs(private val context: Context) {
             reduceMotion = p[kReduceMotion] ?: false,
         )
     }
+
+    /** Wrapped déjà ouverts (clés de période) : ceux qui n'y sont pas sont annoncés sur l'accueil. */
+    val wrappedSeen: Flow<Set<String>> = context.store.data.map { it[kWrappedSeen] ?: emptySet() }
+
+    suspend fun markWrappedSeen(key: String) { context.store.edit { it[kWrappedSeen] = (it[kWrappedSeen] ?: emptySet()) + key } }
 
     /** Profil avec l'identifiant de ce téléphone. */
     suspend fun current(): Profile {

@@ -143,6 +143,10 @@ import fr.lulu.unison.ui.screens.SettingsPageScreen
 import fr.lulu.unison.ui.screens.TogetherScreen
 import fr.lulu.unison.ui.screens.TrackMenu
 import fr.lulu.unison.ui.screens.UpdateCard
+import fr.lulu.unison.ui.screens.WrappedListScreen
+import fr.lulu.unison.ui.screens.WrappedQuizScreen
+import fr.lulu.unison.ui.screens.WrappedStoryScreen
+import fr.lulu.unison.wrapped.WrappedShare
 import fr.lulu.unison.ui.screens.isActionable
 import fr.lulu.unison.ui.screens.rememberDuration
 import fr.lulu.unison.ui.screens.rememberPositionState
@@ -267,6 +271,11 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     LaunchedEffect(incoming) {
         val text = incoming ?: return@LaunchedEffect
         consumeIncoming()
+        // Le quiz Wrapped d'un ami (lien unison://wrapped?d=…), reçu par un partage ou ouvert depuis un message.
+        WrappedShare.extract(text)?.let { data ->
+            if (WrappedShare.decode(data) != null) navController.navigate("quiz/${Uri.encode(data)}") else vm.toast("Quiz illisible")
+            return@LaunchedEffect
+        }
         if (!join(text) && !vm.handleIncoming(text)) vm.toast("Lien non reconnu")
         else if (JoinInfo.inspect(text) is JoinInfo.Companion.Parsed.Outdated) togetherOpen = true
     }
@@ -292,6 +301,9 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             import = { navController.navigate("import") },
             librarySearch = { navController.navigate("library-search") },
             together = { togetherOpen = true },
+            wrapped = { navController.navigate("wrapped") },
+            wrappedStory = { key -> navController.navigate("wrapped/${Uri.encode(key)}") },
+            quiz = { data -> navController.navigate("quiz/${Uri.encode(data)}") },
             trackMenu = { menuTrack = it },
         )
     }
@@ -347,6 +359,9 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
                         page("downloads") { DownloadsScreen(vm) }
                         page("import") { ImportScreen(vm) }
                         page("library-search") { LibrarySearchScreen(vm) }
+                        page("wrapped") { WrappedListScreen(vm) }
+                        page("wrapped/{key}") { entry -> WrappedStoryScreen(entry.arguments?.getString("key").orEmpty(), vm) }
+                        page("quiz/{data}") { entry -> WrappedQuizScreen(entry.arguments?.getString("data").orEmpty(), vm) }
                     }
                     PageBackHandler(navController, pageBack)
                 }
