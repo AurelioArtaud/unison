@@ -83,8 +83,13 @@ data class SessionSnapshot(
      * Vide quand l'aléatoire est coupé.
      */
     val queueOrder: List<String> = emptyList(),
+    /** Partie de blind test en cours ; tant qu'elle existe, elle pilote le lecteur et la file ne bouge plus. */
+    val blind: BlindGame? = null,
     val version: Long = 0,
 ) {
+    /** L'état tel que les invités le voient : le blind test ne leur livre pas encore ses réponses. */
+    fun forGuests(): SessionSnapshot = if (blind == null) this else copy(blind = blind.forGuests())
+
     fun member(id: String): Member? = members.firstOrNull { it.id == id }
 
     /** Plusieurs téléphones écoutent : la lecture doit rester calée sur l'ancre. */
@@ -112,9 +117,10 @@ data class JoinInfo(
     companion object {
         /**
          * Version du protocole : deux versions différentes ne peuvent pas partager une session.
-         * 1 : v1 (Deezer) ; 2 : v2.0 à v2.1 ; 3 : v2.2 (aléatoire à deux états, partagé par la session).
+         * 1 : v1 (Deezer) ; 2 : v2.0 à v2.1 ; 3 : v2.2 (aléatoire à deux états, partagé par la session) ;
+         * 4 : blind test (la partie voyage dans l'état de la session).
          */
-        const val PROTOCOL = 3
+        const val PROTOCOL = 4
 
         sealed interface Parsed {
             data class Ok(val info: JoinInfo) : Parsed

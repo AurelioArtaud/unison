@@ -35,6 +35,8 @@ import fr.lulu.unison.library.PlaylistSummary
 import fr.lulu.unison.offline.DownloadStatus
 import fr.lulu.unison.library.SavedRow
 import fr.lulu.unison.lyrics.Lyrics
+import fr.lulu.unison.model.BlindConfig
+import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.Track
@@ -83,6 +85,9 @@ import fr.lulu.unison.wrapped.WrappedCard
 import fr.lulu.unison.wrapped.WrappedPeriod
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
+
+/** Titre en cours tel que l'interface peut le montrer : jamais pendant un blind test, ce serait la réponse. */
+private fun visibleItem(s: fr.lulu.unison.model.SessionSnapshot): QueueItem? = if (s.blind != null) null else s.anchor.item
 
 /** Chargement d'une page du catalogue. */
 sealed interface Load<out T> {
@@ -156,13 +161,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Morceaux du snapshot de session, pour que chaque écran ne se recompose qu'à ce qui le concerne
     // (le snapshot entier change à chaque mouvement de file, d'ancre ou de membre).
     /** Titre en cours, ou null quand rien ne joue. */
-    val currentItem: StateFlow<QueueItem?> = snapshot.map { it.anchor.item }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, snapshot.value.anchor.item)
+    val currentItem: StateFlow<QueueItem?> = snapshot.map { visibleItem(it) }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, visibleItem(snapshot.value))
     val playing: StateFlow<Boolean> = snapshot.map { it.anchor.playing }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, snapshot.value.anchor.playing)
     val sessionSummary: StateFlow<SessionSummary> = snapshot.map { SessionSummary(it.shared, it.members.size, it.hostName) }
         .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, SessionSummary.of(snapshot.value))
     val settings = graph.settings
+
+    /** Partie de blind test en cours (ou terminée, classement à l'écran), sinon null. */
+    val blind: StateFlow<BlindGame?> = snapshot.map { it.blind }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, snapshot.value.blind)
+
+    /** L'heure de l'hôte, pour caler les comptes à rebours du jeu sur les mêmes instants chez tout le monde. */
+    fun hostNow(): Long = sessions.hostNow()
+
+    fun startBlindTest(tracks: List<Track>, config: BlindConfig) = send(Cmd.BlindStart(tracks, config))
+    fun answerBlind(round: Int, choice: Int) = send(Cmd.BlindAnswer(round, choice))
+    fun endBlindTest() = send(Cmd.BlindEnd)
+
     val updateState = updates.state
     val isHost: Boolean get() = sessions.isHost
     val myId: String get() = sessions.active.value.me.id
@@ -251,7 +268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val online: StateFlow<Boolean> = graph.connectivity.online
 
     /** Paroles du titre en cours, cherchées dès qu'il change. */
-    val lyrics: StateFlow<LyricsUi> = snapshot.map { it.anchor.item?.track }
+    val lyrics: StateFlow<LyricsUi> = snapshot.map { if (it.blind != null) null else it.anchor.item?.track }
         .distinctUntilChangedBy { it?.id }
         .transformLatest { track ->
             if (track == null) { emit(LyricsUi.Idle); return@transformLatest }

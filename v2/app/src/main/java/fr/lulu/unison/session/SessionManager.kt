@@ -158,13 +158,15 @@ class SessionManager(
         val s = ProtocolJson.decodeFromString(SessionSnapshot.serializer(), queueFile.readText())
         // On reprend là où on s'était arrêté, en pause.
         val position = s.anchor.positionMs
-        s.copy(anchor = s.anchor.copy(positionMs = position, hostTimeMs = 0, playing = false), members = emptyList())
+        s.copy(anchor = s.anchor.copy(positionMs = position, hostTimeMs = 0, playing = false), members = emptyList(), blind = null)
     }.getOrElse { SessionSnapshot() }
 
     private fun persist(s: SessionSnapshot) {
+        // Une partie de blind test ne se reprend pas : on garde la file d'avant, pas le titre mystère en cours.
+        if (s.blind != null) return
         runCatching {
             val a = s.anchor
-            val paused = s.copy(anchor = a.copy(positionMs = a.positionAt(System.currentTimeMillis()), hostTimeMs = 0, playing = false), members = emptyList())
+            val paused = s.copy(anchor = a.copy(positionMs = a.positionAt(System.currentTimeMillis()), hostTimeMs = 0, playing = false), members = emptyList(), blind = null)
             val tmp = File(queueFile.parentFile, queueFile.name + ".tmp")
             tmp.writeText(ProtocolJson.encodeToString(SessionSnapshot.serializer(), paused))
             tmp.renameTo(queueFile)

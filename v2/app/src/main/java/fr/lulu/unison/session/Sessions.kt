@@ -81,7 +81,7 @@ class HostSession(
         scope.launch {
             state.distinctUntilChangedBy { it.version }.collect { s ->
                 if (peers.isEmpty()) return@collect
-                val msg = Msg.State(s)
+                val msg = Msg.State(s.forGuests())
                 peers.values.forEach { launch { runCatching { it.send(msg) } } }
             }
         }
@@ -89,6 +89,7 @@ class HostSession(
         scope.launch {
             while (isActive) {
                 delay(200)
+                if (state.value.blind != null) mutate { logic.blindTick(it) }
                 val margin = if (localPlayback) OVERDUE_WITH_PLAYER_MS else 250L
                 if (logic.isOverdue(state.value, margin)) mutate { if (logic.isOverdue(it, margin)) logic.advance(it) else it }
             }
@@ -103,7 +104,13 @@ class HostSession(
     fun trackEnded(uid: String) = mutate { logic.ended(it, uid) }
 
     /** Le titre [uid] est illisible : on passe au suivant. */
-    fun trackFailed(uid: String) = mutate { if (it.anchor.item?.uid == uid) logic.advance(it, manual = true) else it }
+    fun trackFailed(uid: String) = mutate {
+        when {
+            it.blind != null -> logic.blindFailed(it, uid)
+            it.anchor.item?.uid == uid -> logic.advance(it, manual = true)
+            else -> it
+        }
+    }
 
     /** Recale l'ancre sur la position réelle du lecteur (sans effet à plusieurs). */
     fun reanchor(uid: String, positionMs: Long) = mutate { logic.reanchor(it, uid, positionMs) }
@@ -157,9 +164,9 @@ class HostSession(
             s.copy(members = others + member, version = s.version + 1)
         }
         // Le Welcome part avant toute diffusion d'état vers ce lien.
-        conn.send(Msg.Welcome(member.id, state.value))
+        conn.send(Msg.Welcome(member.id, state.value.forGuests()))
         peers.put(member.id, conn)?.let { old -> scope.launch { old.close() } }
-        conn.send(Msg.State(state.value)) // rattrape un éventuel changement entre-temps
+        conn.send(Msg.State(state.value.forGuests())) // rattrape un éventuel changement entre-temps
         try {
             for (msg in conn.incoming) when (msg) {
                 is Msg.Command -> mutate { logic.apply(it, msg.cmd, member.id) }

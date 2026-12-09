@@ -53,7 +53,7 @@ class JoinInfoTest {
         // Un QR de la v1 (sans numéro de version) n'est pas compatible.
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("https://example.com"))
-        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=3&s=abc&k=def&t=lan"))
+        assertEquals(JoinInfo.Companion.Parsed.Invalid, JoinInfo.inspect("unison://join?v=${JoinInfo.PROTOCOL}&s=abc&k=def&t=lan"))
         // Un QR de la 2.0/2.1 (protocole 2, sans l'aléatoire partagé) est refusé proprement.
         assertEquals(JoinInfo.Companion.Parsed.Outdated, JoinInfo.inspect("unison://join?v=2&s=abc&k=def&n=H&t=lan&h=1.2.3.4&p=1"))
         assertTrue(JoinInfo("s", "k", "H", TransportKind.NEARBY).toUri().startsWith("unison://join?v=${JoinInfo.PROTOCOL}&"))
@@ -324,7 +324,7 @@ class ProtocolTest {
     }
 
     /**
-     * Titres d'une source importée dans une session : rien ne change dans le protocole (même [JoinInfo.PROTOCOL]),
+     * Titres d'une source importée dans une session : rien ne change dans le protocole,
      * seul l'identifiant porte la source ; aucune adresse de flux n'est envoyée.
      */
     @Test fun sourceTracksTravelAsPlainTracks() {
@@ -338,7 +338,7 @@ class ProtocolTest {
         // Un champ inconnu (version future) est ignoré plutôt que de casser la session.
         val future = text.replace("\"title\":\"Titre\"", "\"title\":\"Titre\",\"src\":\"x\"")
         assertEquals(src, (decodeMsg(future) as Msg.State).snapshot.anchor.item?.track)
-        assertEquals(3, JoinInfo.PROTOCOL)
+        assertEquals(4, JoinInfo.PROTOCOL)
     }
 }
 

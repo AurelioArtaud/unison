@@ -373,15 +373,17 @@ class PlaybackController(
 
     private fun mediaItem(item: QueueItem): MediaItem {
         val t = item.track
+        // Blind test : la notification et l'écran verrouillé ne doivent pas donner la réponse.
+        val hidden = sessions.snapshot.value.blind != null
         return MediaItem.Builder()
             .setMediaId(item.uid)
             .setUri(Uri.parse(TrackUri.build(refOf(t))))
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(t.title)
-                    .setArtist(t.artist)
-                    .setAlbumTitle(t.album.ifBlank { null })
-                    .setArtworkUri(t.cover.takeIf { it.isNotBlank() }?.let { Uri.parse(YtParser.resize(it, 544)) })
+                    .setTitle(if (hidden) "Blind test" else t.title)
+                    .setArtist(if (hidden) "Quel est ce titre ?" else t.artist)
+                    .setAlbumTitle(if (hidden) null else t.album.ifBlank { null })
+                    .setArtworkUri(if (hidden) null else t.cover.takeIf { it.isNotBlank() }?.let { Uri.parse(YtParser.resize(it, 544)) })
                     .build(),
             )
             .build()
