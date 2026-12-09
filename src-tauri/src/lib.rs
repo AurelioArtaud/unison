@@ -21,6 +21,7 @@ pub struct AppState {
     pub settings: settings::Store,
     pub downloads: downloads::Manager,
     pub presence: Arc<discord::Presence>,
+    pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
     pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
 }
 
@@ -68,7 +69,7 @@ pub fn run() {
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
-            app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, palettes: Default::default() });
+            app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -113,6 +114,7 @@ pub fn run() {
             commands::search_library,
             commands::home_shortcuts,
             commands::palette,
+            commands::home_personal,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,

@@ -375,3 +375,62 @@ pub fn set_discord(s: State<'_, AppState>, enabled: bool, app_id: String) -> Set
     s.presence.configure(out.discord_enabled, out.discord_app_id.clone());
     out
 }
+
+// ---- accueil personnalisé ----
+
+#[derive(Serialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Personal {
+    pub for_you: Vec<Track>,
+    pub discover: Vec<Track>,
+    pub similar_artists: Vec<YtItem>,
+    pub most_played: Vec<Track>,
+}
+
+/// « Pour toi » et « À découvrir » : titres proches de ce qu'on écoute en ce moment (chaleur de l'historique),
+/// sans ce qu'on connaît déjà. Mis en cache dix minutes.
+#[tauri::command]
+pub async fn home_personal(s: State<'_, AppState>) -> R<Personal> {
+    if let Some((at, p)) = s.personal.lock().unwrap().as_ref() {
+        if at.elapsed() < std::time::Duration::from_secs(600) {
+            return Ok(p.clone());
+        }
+    }
+    let now = unison_core::session_logic::system_now();
+    let mut hist = s.lib.history(200).map_err(e)?;
+    hist.sort_by(|a, b| frecency::at(b.heat, b.heat_at, now).partial_cmp(&frecency::at(a.heat, a.heat_at, now)).unwrap_or(std::cmp::Ordering::Equal));
+    let hot: Vec<Track> = hist.iter().filter(|h| h.ctx.as_deref() != Some(frecency::RADIO)).map(|h| h.track.clone()).take(4).collect();
+    let mut p = Personal { most_played: s.lib.most_played(20).map_err(e)?, ..Default::default() };
+    if hot.is_empty() {
+        return Ok(p);
+    }
+    let mut known: std::collections::HashSet<String> = hist.iter().map(|h| h.track.id.clone()).collect();
+    known.extend(s.lib.favorite_ids().map_err(e)?);
+    let yt = &s.ctl.yt;
+    let (a, b, rel) = tokio::join!(
+        yt.radio(&hot[0].id),
+        async { match hot.get(1) { Some(t) => yt.radio(&t.id).await.ok(), None => None } },
+        yt.related(&hot[0].id)
+    );
+    let mut seen = known.clone();
+    for t in a.unwrap_or_default().into_iter().chain(b.unwrap_or_default()) {
+        if seen.insert(t.id.clone()) && p.for_you.len() < 24 {
+            p.for_you.push(t);
+        }
+    }
+    for sec in rel.unwrap_or_default() {
+        for it in sec.items {
+            match it {
+                YtItem::Song(t) => {
+                    if seen.insert(t.id.clone()) && p.discover.len() < 24 {
+                        p.discover.push(t);
+                    }
+                }
+                YtItem::Artist { .. } if p.similar_artists.len() < 14 => p.similar_artists.push(it),
+                _ => {}
+            }
+        }
+    }
+    *s.personal.lock().unwrap() = Some((std::time::Instant::now(), p.clone()));
+    Ok(p)
+}

@@ -63,3 +63,6 @@ export interface ImportReport { total: number; found: number; missing: string[] 
 export const importCsv = (text: string, playlist: string | null) => invoke<ImportReport>("import_csv", { text, playlist });
 
 export const setDiscord = (enabled: boolean, appId: string) => invoke<Settings>("set_discord", { enabled, appId });
+
+export interface Personal { forYou: Track[]; discover: Track[]; similarArtists: YtItem[]; mostPlayed: Track[] }
+export const homePersonal = () => invoke<Personal>("home_personal");

@@ -12,12 +12,16 @@
   let sections = $state<Section[]>([]);
   let shortcuts = $state<PlayContext[]>([]);
   let recent = $state<HistoryEntry[]>([]);
+  let personal = $state<api.Personal | null>(null);
+  let subs = $state<import("$lib/types").Subscription[]>([]);
   let loading = $state(true);
   let error = $state("");
 
   onMount(async () => {
     api.homeShortcuts().then((s) => (shortcuts = s.items)).catch(() => {});
     api.history(24).then((h) => (recent = h)).catch(() => {});
+    api.homePersonal().then((p) => (personal = p)).catch(() => {});
+    api.subscriptions().then((v) => (subs = v)).catch(() => {});
     try { sections = await api.home(); } catch (e) { error = String(e); }
     loading = false;
   });
@@ -68,6 +72,32 @@
       {#each recentTracks.slice(0, 16) as t (t.id)}
         <Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(recentTracks, recentTracks.indexOf(t))} onclick={() => player.play(recentTracks, recentTracks.indexOf(t))} />
       {/each}
+    </Shelf>
+  {/if}
+
+  {#if personal?.forYou.length}
+    <Shelf title="Pour toi">
+      {#each personal.forYou as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.forYou, i)} onclick={() => player.play(personal!.forYou, i)} />{/each}
+    </Shelf>
+  {/if}
+  {#if subs.length}
+    <Shelf title="Tes artistes">
+      {#each subs as a (a.browseId)}<Card title={a.name} subtitle="Artiste" image={a.thumbnail} round href="/artist/{encodeURIComponent(a.browseId)}" />{/each}
+    </Shelf>
+  {/if}
+  {#if personal?.discover.length}
+    <Shelf title="À découvrir">
+      {#each personal.discover as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.discover, i)} onclick={() => player.play(personal!.discover, i)} />{/each}
+    </Shelf>
+  {/if}
+  {#if personal?.similarArtists.length}
+    <Shelf title="Artistes proches de tes goûts">
+      {#each personal.similarArtists as it}{#if it.type === "artist"}<Card title={it.title} subtitle={it.subtitle} image={it.thumbnail} round href={itemHref(it)} />{/if}{/each}
+    </Shelf>
+  {/if}
+  {#if personal?.mostPlayed.length}
+    <Shelf title="Les plus écoutés">
+      {#each personal.mostPlayed as t, i (t.id)}<Card title={t.title} subtitle={t.artist} image={t.cover} onplay={() => player.play(personal!.mostPlayed, i)} onclick={() => player.play(personal!.mostPlayed, i)} />{/each}
     </Shelf>
   {/if}
 
