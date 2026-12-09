@@ -285,6 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         updates.resumeAfterPermission()
         wrappedTick.value++
+        graph.pcSync.syncIfDue()
     }
 
     // --- Lecture ---
@@ -392,6 +393,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // --- Wrapped ---
 
     private val wrappedTick = MutableStateFlow(0)
+
+    val pcSync: fr.lulu.unison.sync.PcSync get() = graph.pcSync
+
+    /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */
+    init {
+        viewModelScope.launch { graph.pcSync.ui.map { it.lastAt }.distinctUntilChanged().collect { wrappedTick.value++ } }
+    }
 
     /** Menu développeur débloqué, et Wrapped ouvrable sans le minimum d'écoutes. */
     val devMode: StateFlow<Boolean> = graph.prefs.devMode.stateIn(viewModelScope, SharingStarted.Eagerly, false)

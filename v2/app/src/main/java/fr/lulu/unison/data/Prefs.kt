@@ -55,7 +55,7 @@ class Prefs(private val context: Context) {
      * Identifiant de ce téléphone dans les sessions. Gardé hors de la sauvegarde Android : deux téléphones
      * restaurés depuis la même sauvegarde ne doivent pas se présenter sous la même identité.
      */
-    private val deviceId: String by lazy {
+    val deviceId: String by lazy {
         val file = File(context.noBackupFilesDir, "device_id")
         runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: UUID.randomUUID().toString().take(12).also { id -> runCatching { file.writeText(id) } }

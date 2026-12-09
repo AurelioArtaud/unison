@@ -74,6 +74,7 @@ enum class SettingsPage(val route: String, val title: String) {
     Sources("sources", "Sources audio"),
     Account("compte", "Compte YouTube"),
     Storage("stockage", "Téléchargements et stockage"),
+    Sync("synchro", "Synchronisation"),
     Appearance("apparence", "Apparence"),
     About("a-propos", "À propos"),
     Developer("developpeur", "Développeur"),
@@ -94,6 +95,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val login by vm.youtubeLogin.collectAsStateWithLifecycle()
     val update by vm.updateState.collectAsStateWithLifecycle()
     val devMode by vm.devMode.collectAsStateWithLifecycle()
+    val sync by vm.pcSync.ui.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Réglages", onBack = nav.back)
@@ -135,6 +137,8 @@ fun SettingsScreen(vm: AppViewModel) {
                     "cache de ${cacheLabel(settings.cacheMb)}",
                 ).joinToString(" · "))
                 RowDivider()
+                PageRow(SettingsPage.Sync, R.drawable.ic_share_line, sync.pairing?.let { "Ordinateur ${it.host}" } ?: "Écoutes partagées avec un ordinateur")
+                RowDivider()
                 LinkRow(R.drawable.ic_import_line, "Importer", "Favoris et playlists d'un export CSV (Deezer, Spotify…)", nav.import)
             }
 
@@ -175,6 +179,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
                 SettingsPage.Sources -> SourcesPanel(vm)
                 SettingsPage.Account -> YouTubeAccountPanel(vm)
                 SettingsPage.Storage -> StoragePage(vm)
+                SettingsPage.Sync -> SyncPage(vm)
                 SettingsPage.Appearance -> AppearancePage(vm)
                 SettingsPage.About -> AboutPage(vm)
                 SettingsPage.Developer -> DeveloperPage(vm)
@@ -326,6 +331,60 @@ private fun AboutPage(vm: AppViewModel) {
         style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
     )
+}
+
+@Composable
+private fun SyncPage(vm: AppViewModel) {
+    val sync by vm.pcSync.ui.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var pairing by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
+    val p = sync.pairing
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        if (p == null) {
+            Text("Écoutes partagées avec ton ordinateur", style = Type.Row, color = Ink.Primary)
+            Text(
+                "Ce que tu écoutes sur le téléphone apparaît aussi dans l'historique et le Wrapped de l'ordinateur, et inversement. " +
+                    "Tout passe par le Wi-Fi local, sans serveur. Sur l'ordinateur, ouvre Réglages > Synchronisation avec le téléphone, " +
+                    "puis recopie l'adresse et le code affichés.",
+                style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            GlassButton(if (sync.busy) "Connexion…" else "Appairer un ordinateur", { pairing = true }, Modifier.fillMaxWidth(), enabled = !sync.busy)
+        } else {
+            Text("Ordinateur ${p.host}:${p.port}", style = Type.Row, color = Ink.Primary)
+            Text(
+                when {
+                    sync.busy -> "Synchronisation…"
+                    sync.message != null && sync.lastAt == 0L -> sync.message!!
+                    sync.lastAt == 0L -> "Pas encore synchronisé"
+                    else -> "Dernière synchro ${android.text.format.DateUtils.getRelativeTimeSpanString(sync.lastAt, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)}" +
+                        (sync.message?.let { " · $it" } ?: "")
+                },
+                style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            GlassButton("Synchroniser maintenant", { vm.pcSync.syncNow() }, Modifier.fillMaxWidth(), enabled = !sync.busy)
+            Spacer(Modifier.height(10.dp))
+            GlassButton("Oublier cet ordinateur", { forgetting = true }, Modifier.fillMaxWidth(), tint = Ink.Danger)
+        }
+    }
+    Text(
+        "Le téléphone se synchronise tout seul à l'ouverture de l'app quand l'ordinateur est joignable. Les échanges ne sortent pas du réseau local.",
+        style = Type.Caption, color = Ink.Tertiary, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+    )
+    if (pairing) TextPrompt("Appairer un ordinateur", "192.168.1.23 K7QX-M2PD-9T4A", "Appairer", onDismiss = { pairing = false }) { text ->
+        pairing = false
+        scope.launch {
+            val error = vm.pcSync.pair(text)
+            vm.toast(error ?: "Ordinateur appairé")
+        }
+    }
+    if (forgetting) Confirm("Oublier cet ordinateur ?", "Les écoutes déjà synchronisées restent sur les deux appareils. Il faudra se réappairer pour continuer.", "Oublier", { forgetting = false }) {
+        forgetting = false
+        vm.pcSync.unpair()
+    }
 }
 
 private const val DEV_TAPS = 7

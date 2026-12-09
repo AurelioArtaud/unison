@@ -438,6 +438,24 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
         }
     }
 
+    /**
+     * Une écoute faite sur un autre appareil (synchro) : elle compte dans l'historique et ses totaux, sans toucher
+     * au contexte d'écoute, qui est propre à ce téléphone. Les plus récentes restent en tête.
+     */
+    suspend fun mergePlay(track: Track, at: Long) {
+        val old = dao.historyRow(track.id)
+        val newest = old == null || at >= old.playedAt
+        dao.putHistory(
+            HistoryRow(
+                (if (newest) track else old!!.track.toTrack()).toCols(),
+                maxOf(at, old?.playedAt ?: 0), (old?.plays ?: 0) + 1,
+                heat = if (old == null) 1.0 else if (at >= old.heatAt) Frecency.bump(old.heat, old.heatAt, at) else old.heat,
+                heatAt = maxOf(at, old?.heatAt ?: 0), ctx = old?.ctx,
+            ),
+        )
+        dao.trimHistory(500)
+    }
+
     suspend fun clearHistory() = dao.clearHistory()
 
     fun playlist(pid: Long): Flow<PlaylistRow?> = dao.playlist(pid)
