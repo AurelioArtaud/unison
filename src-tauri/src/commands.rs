@@ -365,3 +365,13 @@ pub async fn import_csv(s: State<'_, AppState>, text: String, playlist: Option<S
     }
     Ok(ImportReport { total, found: found.len(), missing })
 }
+
+#[tauri::command]
+pub fn set_discord(s: State<'_, AppState>, enabled: bool, app_id: String) -> Settings {
+    let out = s.settings.update(|c| {
+        c.discord_enabled = enabled;
+        c.discord_app_id = app_id.trim().to_string();
+    });
+    s.presence.configure(out.discord_enabled, out.discord_app_id.clone());
+    out
+}

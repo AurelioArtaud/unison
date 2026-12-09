@@ -12,7 +12,8 @@
   let importing = $state(false);
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
-  onMount(async () => { s = await api.getSettings(); name = s.name; });
+  let appId = $state("");
+  onMount(async () => { s = await api.getSettings(); name = s.name; appId = s.discordAppId; });
 
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -22,6 +23,8 @@
     catch (err) { player.toast(String(err)); }
     importing = false;
   }
+
+  async function discord(enabled: boolean) { s = await api.setDiscord(enabled, appId); }
 
   async function saveProfile(color?: string) {
     if (!s) return;
@@ -52,6 +55,13 @@
       <div class="levels">
         {#each levels as l, i}<button class="chip" class:active={player.bass === i} onclick={() => player.setBass(i)}>{l}</button>{/each}
       </div>
+    </section>
+
+    <section class="card glass">
+      <h2>Discord</h2>
+      <p class="muted">Affiche « Écoute Unison » avec le titre, l'artiste, la pochette et la progression. Crée une application sur <code>discord.com/developers</code> (son nom apparaît dans ton statut) et colle son identifiant.</p>
+      <input class="field" bind:value={appId} placeholder="Identifiant de l'application" onblur={() => s && discord(s.discordEnabled)} />
+      <label class="toggle"><input type="checkbox" checked={s.discordEnabled} onchange={(e) => discord(e.currentTarget.checked)} /><span class="sw"></span>Activer la présence Discord</label>
     </section>
 
     <section class="card glass">
@@ -86,5 +96,7 @@
   .levels { display: flex; flex-wrap: wrap; gap: 8px; }
   code { background: var(--surface-2); padding: 2px 8px; border-radius: 8px; font-size: 13px; user-select: text; }
   .file { margin-top: 12px; cursor: pointer; } .file.busy { opacity: 0.6; pointer-events: none; } .rep { margin-top: 14px; } details { margin-top: 8px; } details ul { margin: 8px 0 0 18px; font-size: 13px; user-select: text; }
+  .toggle { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-weight: 650; cursor: pointer; } .toggle input { display: none; }
+  .sw { width: 42px; height: 25px; border-radius: 999px; background: var(--surface-3); position: relative; transition: background 0.25s; } .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: transform 0.3s var(--ease); } input:checked + .sw { background: var(--c1); } input:checked + .sw::after { transform: translateX(17px); }
   .kv { display: flex; gap: 14px; align-items: center; }
 </style>

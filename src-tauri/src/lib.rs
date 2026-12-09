@@ -1,4 +1,5 @@
 mod commands;
+mod discord;
 mod downloads;
 #[cfg(target_os = "linux")]
 mod mpris;
@@ -19,6 +20,7 @@ pub struct AppState {
     pub lyrics: LyricsRepository,
     pub settings: settings::Store,
     pub downloads: downloads::Manager,
+    pub presence: Arc<discord::Presence>,
     pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
 }
 
@@ -37,7 +39,10 @@ pub fn run() {
             let mpris: Arc<std::sync::OnceLock<mpris::Mpris>> = Arc::new(std::sync::OnceLock::new());
             #[cfg(target_os = "linux")]
             let mpris_ui = mpris.clone();
+            let presence = Arc::new(discord::Presence::new(s.discord_enabled, s.discord_app_id.clone()));
+            let presence_ui = presence.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
+                presence_ui.on_event(&ev);
                 #[cfg(target_os = "linux")]
                 if let Some(m) = mpris_ui.get() {
                     m.on_event(&ev);
@@ -63,7 +68,7 @@ pub fn run() {
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
-            app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), palettes: Default::default() });
+            app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, palettes: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -108,6 +113,7 @@ pub fn run() {
             commands::search_library,
             commands::home_shortcuts,
             commands::palette,
+            commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
             commands::downloads,

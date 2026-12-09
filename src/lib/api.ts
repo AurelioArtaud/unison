@@ -61,3 +61,5 @@ export const deleteDownload = (id: string) => invoke<void>("delete_download", { 
 
 export interface ImportReport { total: number; found: number; missing: string[] }
 export const importCsv = (text: string, playlist: string | null) => invoke<ImportReport>("import_csv", { text, playlist });
+
+export const setDiscord = (enabled: boolean, appId: string) => invoke<Settings>("set_discord", { enabled, appId });

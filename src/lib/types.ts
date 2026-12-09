@@ -146,6 +146,10 @@ export interface Settings {
   ytDlp: string;
   dataSaver: boolean;
   accent: string | null;
+  discordEnabled: boolean;
+  discordAppId: string;
+  tray: boolean;
+  ytCookiesBrowser: string;
 }
 
 export interface Palette {
