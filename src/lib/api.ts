@@ -58,3 +58,6 @@ export interface DownloadRow { track: Track; state: number; bytes: number; total
 export const downloadTracks = (tracks: Track[]) => invoke<void>("download_tracks", { tracks });
 export const downloads = () => invoke<DownloadRow[]>("downloads");
 export const deleteDownload = (id: string) => invoke<void>("delete_download", { id });
+
+export interface ImportReport { total: number; found: number; missing: string[] }
+export const importCsv = (text: string, playlist: string | null) => invoke<ImportReport>("import_csv", { text, playlist });

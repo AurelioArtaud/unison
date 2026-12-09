@@ -54,3 +54,14 @@ fn index_at_binary_search() {
     assert_eq!(l.index_at(1500), 0);
     assert_eq!(l.index_at(9000), 1);
 }
+
+#[test]
+fn csv_detects_columns_and_scores() {
+    use unison_core::csv_import::*;
+    let e = parse("\u{feff}Track Name;Artist Name(s);Album\n\"Hello, World\";\"A;B\";X\nSong;C;Y\n");
+    assert_eq!(e.len(), 2);
+    assert_eq!(e[0], Entry { title: "Hello, World".into(), artist: "A".into() });
+    let plain = parse("One More Time,Daft Punk\nAround the World,Daft Punk");
+    assert_eq!(plain.len(), 2);
+    assert!(score(&plain[0], "One More Time", "Daft Punk") > score(&plain[0], "One More Time (Live)", "Other"));
+}

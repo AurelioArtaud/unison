@@ -108,6 +108,7 @@ pub fn run() {
             commands::search_library,
             commands::home_shortcuts,
             commands::palette,
+            commands::import_csv,
             commands::download_tracks,
             commands::downloads,
             commands::delete_download,

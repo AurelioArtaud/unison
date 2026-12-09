@@ -1,5 +1,6 @@
 pub mod bass_boost;
 pub mod clock_sync;
+pub mod csv_import;
 pub mod frecency;
 pub mod gapless;
 pub mod lyrics;

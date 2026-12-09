@@ -9,7 +9,19 @@
   const colors = ["#8b5cf6", "#ec4899", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#ef4444"];
   const levels = ["Désactivé", "Léger", "Modéré", "Fort", "Très fort", "Maximum"];
   let name = $state("");
+  let importing = $state(false);
+  let report = $state<api.ImportReport | null>(null);
+  let target = $state("");
   onMount(async () => { s = await api.getSettings(); name = s.name; });
+
+  async function pick(e: Event) {
+    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (!f) return;
+    importing = true; report = null;
+    try { report = await api.importCsv(await f.text(), target.trim() || null); }
+    catch (err) { player.toast(String(err)); }
+    importing = false;
+  }
 
   async function saveProfile(color?: string) {
     if (!s) return;
@@ -43,6 +55,17 @@
     </section>
 
     <section class="card glass">
+      <h2>Importer une liste</h2>
+      <p class="muted">Un fichier CSV (titre, artiste) exporté d'un autre service. Chaque ligne est cherchée sur YouTube Music.</p>
+      <input class="field" bind:value={target} placeholder="Nom de la playlist (vide = favoris)" maxlength="60" />
+      <label class="btn file" class:busy={importing}>{importing ? "Import en cours…" : "Choisir un fichier CSV"}<input type="file" accept=".csv,text/csv,text/plain" onchange={pick} disabled={importing} hidden /></label>
+      {#if report}
+        <p class="rep"><b>{report.found}</b> / {report.total} titres importés.</p>
+        {#if report.missing.length}<details><summary class="muted">{report.missing.length} introuvables</summary><ul>{#each report.missing.slice(0, 50) as m}<li class="muted">{m}</li>{/each}</ul></details>{/if}
+      {/if}
+    </section>
+
+    <section class="card glass">
       <h2>Sources audio</h2>
       <p class="muted">Les flux YouTube Music sont résolus avec <code>yt-dlp</code>. Garde-le à jour s'il arrête de fonctionner.</p>
       <div class="kv"><span class="muted">Commande</span><code>{s.ytDlp}</code></div>
@@ -62,5 +85,6 @@
   .swatches { display: flex; gap: 10px; margin-top: 16px; } .sw { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; transition: transform 0.2s var(--ease); } .sw:hover { transform: scale(1.12); } .sw.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.4) inset; }
   .levels { display: flex; flex-wrap: wrap; gap: 8px; }
   code { background: var(--surface-2); padding: 2px 8px; border-radius: 8px; font-size: 13px; user-select: text; }
+  .file { margin-top: 12px; cursor: pointer; } .file.busy { opacity: 0.6; pointer-events: none; } .rep { margin-top: 14px; } details { margin-top: 8px; } details ul { margin: 8px 0 0 18px; font-size: 13px; user-select: text; }
   .kv { display: flex; gap: 14px; align-items: center; }
 </style>
