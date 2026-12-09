@@ -71,12 +71,14 @@ fun SourcesPanel(vm: AppViewModel) {
     val health by vm.sourceHealth.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<SourceConfig?>(null) }
     LaunchedEffect(sources.size) { vm.refreshSourceHealth() }
-    val active = settings.activeSource.takeIf { id -> id == SourceIds.YOUTUBE || sources.any { it.id == id } } ?: SourceIds.YOUTUBE
+    val active = settings.activeSource.takeIf { id ->
+        id == SourceIds.YOUTUBE || id == SourceIds.SAAVN || sources.any { it.id == id }
+    } ?: SourceIds.YOUTUBE
 
     GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
         Text("D'où vient le son", style = Type.Row, color = Ink.Primary)
         Text(
-            "L'accueil, les artistes, les albums et la radio restent ceux de YouTube Music. Une source importée ne sert qu'à lire les titres.",
+            "L'accueil, les artistes, les albums et la radio restent ceux de YouTube Music. Les autres sources ne servent qu'à lire les titres.",
             style = Type.Caption, color = Ink.Tertiary,
         )
         Spacer(Modifier.height(8.dp))
@@ -85,6 +87,13 @@ fun SourcesPanel(vm: AppViewModel) {
             detail = "Par défaut",
             selected = active == SourceIds.YOUTUBE,
             onSelect = { vm.setActiveSource(SourceIds.YOUTUBE) },
+        )
+        SourceRow(
+            title = "JioSaavn",
+            detail = "Intégrée · AAC jusqu'à 320 kbps",
+            selected = active == SourceIds.SAAVN,
+            onSelect = { vm.setActiveSource(SourceIds.SAAVN) },
+            status = { HealthLine(health[SourceIds.SAAVN]) },
         )
         sources.sortedBy { it.addedAt }.forEach { s ->
             SourceRow(
@@ -104,7 +113,7 @@ fun SourcesPanel(vm: AppViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         GlassButton("Ajouter une source", vm::startAddSource, Modifier.fillMaxWidth(), icon = R.drawable.ic_add_line)
-        if (sources.isNotEmpty()) {
+        if (sources.isNotEmpty() || active == SourceIds.SAAVN) {
             Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(0.5.dp).background(Ink.Hairline))
             Row(Modifier.fillMaxWidth().pressable(scale = 0.99f) { vm.setFallbackToYouTube(!settings.fallbackToYouTube) }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {

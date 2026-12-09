@@ -187,7 +187,11 @@ private fun formatOf(row: DownloadRow, sources: List<SourceConfig>): String? {
     val codec = row.codec ?: YouTubeSource.codecOfItag(row.itag)
     val kbps = row.bitrateKbps ?: YouTubeSource.kbpsOfItag(row.itag).takeIf { row.codec == null }
     val format = QualityLabel.short(codec, kbps, row.sampleRate, row.bitDepth)
-    val origin = if (row.sourceId == SourceIds.YOUTUBE) null else sources.firstOrNull { it.id == row.sourceId }?.name ?: "source retirée"
+    val origin = when (row.sourceId) {
+        SourceIds.YOUTUBE -> null
+        SourceIds.SAAVN -> "JioSaavn"
+        else -> sources.firstOrNull { it.id == row.sourceId }?.name ?: "source retirée"
+    }
     return listOfNotNull(format, origin).joinToString(" · ").ifBlank { null }
 }
 

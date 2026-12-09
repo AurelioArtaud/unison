@@ -22,7 +22,9 @@ import fr.lulu.unison.playback.PlaybackController
 import fr.lulu.unison.session.SessionManager
 import fr.lulu.unison.source.ImportedSource
 import fr.lulu.unison.source.ResolverSettings
+import fr.lulu.unison.source.SaavnSource
 import fr.lulu.unison.source.SourceHub
+import fr.lulu.unison.source.SourceIds
 import fr.lulu.unison.source.SourcePolicy
 import fr.lulu.unison.source.SourceRepository
 import fr.lulu.unison.source.StreamGuard
@@ -80,12 +82,21 @@ class AppGraph(app: Application) {
     val sources = SourceRepository(File(app.filesDir, "sources.json"))
     /** Garde des flux des sources importées, posée sur le client HTTP du lecteur et des téléchargements. */
     private val streamGuard = StreamGuard()
-    val sourceHub = SourceHub(sources, SourcePolicy(debugLocal = BuildConfig.DEBUG), http, streamGuard, "Unison/${BuildConfig.VERSION_NAME}")
+    private val sourcePolicy = SourcePolicy(debugLocal = BuildConfig.DEBUG)
+    private val userAgent = "Unison/${BuildConfig.VERSION_NAME}"
+    val sourceHub = SourceHub(sources, sourcePolicy, http, streamGuard, userAgent)
+    /** JioSaavn intégrée à l'app, en complément de YouTube Music. */
+    val saavn = SaavnSource(http, sourcePolicy, userAgent)
     private val mediaHttp: OkHttpClient = http.newBuilder().addNetworkInterceptor(streamGuard.interceptor).build()
-    /** Résolution des flux : YouTube Music, ou la source importée choisie dans les réglages. */
+    /** Résolution des flux : YouTube Music, ou la source choisie dans les réglages. */
     val resolver = SourceResolver(
         youtube = YouTubeSource(youtube, catalog),
-        imported = { id -> sourceHub.source(id)?.let { ImportedSource(it, it.config.allowDownloads) } },
+        imported = { id ->
+            when (id) {
+                SourceIds.SAAVN -> ImportedSource(saavn, allowDownloads = true)
+                else -> sourceHub.source(id)?.let { ImportedSource(it, it.config.allowDownloads) }
+            }
+        },
         settings = { settings.value.let { ResolverSettings(it.activeSource, it.fallbackToYouTube) } },
         shared = { sessions.snapshot.value.shared },
     )
