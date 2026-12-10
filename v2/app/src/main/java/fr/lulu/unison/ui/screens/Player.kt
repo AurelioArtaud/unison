@@ -161,6 +161,9 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     val settings by vm.settings.collectAsStateWithLifecycle()
     val item = snap.anchor.item
     val track = item?.track
+    val sleepLabel = rememberSleepLabel(vm)
+    var sleepOpen by remember { mutableStateOf(false) }
+    if (sleepOpen) SleepTimerSheet(vm, onDismiss = { sleepOpen = false })
 
     // Le glisser vers le bas (qui abaisse le lecteur en suivant le doigt) est géré par PlayerSheet.
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -174,7 +177,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
                         when (page) { PlayerPage.Art -> if (snap.shared) "Écoute à ${snap.members.size}" else "En écoute"; PlayerPage.Lyrics -> "Paroles"; PlayerPage.Queue -> "File d'attente" },
                         style = Type.Label, color = Ink.Secondary,
                     )
+                    // Minuteur armé : le temps restant, sous le titre de la page.
+                    if (sleepLabel != null) Text("Arrêt dans $sleepLabel", style = Type.Caption, color = Ink.Accent, maxLines = 1)
                 }
+                // Le minuteur ne sert qu'en écoute seul : à plusieurs, une pause concernerait tout le monde.
+                if (!snap.shared) IconBtn(R.drawable.ic_time_line, "Minuteur de sommeil", { sleepOpen = true }, tint = if (sleepLabel != null) Ink.Accent else Ink.Primary)
                 IconBtn(R.drawable.ic_more_line, "Plus d'options", { track?.let(nav.trackMenu) }, enabled = track != null)
             }
 

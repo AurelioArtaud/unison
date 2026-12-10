@@ -38,6 +38,7 @@ import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.JoinInfo
+import fr.lulu.unison.playback.SleepTimer
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.model.TransportKind
@@ -157,6 +158,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val listenHere = sessions.listenHere
     val player = graph.playback.state
     val driftMs = graph.playback.driftMs
+
+    /** Minuteur de sommeil armé, ou null. Il ne sert qu'en écoute seul. */
+    val sleepTimer = graph.playback.sleep.state
+    fun sleepTimerRemainingMs(): Long? = graph.playback.sleep.remainingMs()
+    fun startSleepTimer(minutes: Int) {
+        graph.playback.sleep.startIn(minutes)
+        val shown = minutes.coerceIn(1, SleepTimer.MAX_MIN)
+        toast("La musique s'arrêtera dans " + when {
+            shown < 60 -> "$shown min"
+            shown % 60 == 0 -> if (shown == 60) "1 heure" else "${shown / 60} heures"
+            else -> "${shown / 60} h ${"%02d".format(shown % 60)}"
+        })
+    }
+    fun sleepAtTrackEnd() { graph.playback.sleep.startAtTrackEnd(); toast("La musique s'arrêtera à la fin du titre") }
+    fun cancelSleepTimer() { graph.playback.sleep.cancel(); toast("Minuteur désactivé") }
 
     // Morceaux du snapshot de session, pour que chaque écran ne se recompose qu'à ce qui le concerne
     // (le snapshot entier change à chaque mouvement de file, d'ancre ou de membre).
