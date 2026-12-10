@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.InputStream
@@ -89,9 +90,19 @@ class LocalMusic(
     @Volatile
     private var entries: Map<String, Entry> = load()
 
-    private val _tracks = MutableStateFlow(entries.values.map { it.track })
-    /** Les titres des dossiers choisis, les plus récents d'abord. */
+    private val hiddenFile = File(dir, "hidden.json")
+
+    /** Titres que l'utilisateur a retirés de la liste. Le fichier, lui, reste sur le téléphone. */
+    @Volatile
+    private var hidden: Set<String> = loadHidden()
+
+    private val _tracks = MutableStateFlow(visible())
+    /** Les titres des dossiers choisis, les plus récents d'abord, sans ceux qui ont été retirés. */
     val tracks: StateFlow<List<Track>> = _tracks.asStateFlow()
+
+    private val _hiddenCount = MutableStateFlow(entries.keys.count { it in hidden })
+    /** Combien de titres des dossiers choisis sont retirés de la liste. */
+    val hiddenCount: StateFlow<Int> = _hiddenCount.asStateFlow()
 
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
@@ -100,6 +111,18 @@ class LocalMusic(
     fun uri(id: String): String? = entries[id]?.uri
 
     fun allowed() = store.allowed()
+
+    /**
+     * Retire des titres de la liste, sans toucher aux fichiers. Le choix est retenu d'une lecture des dossiers à
+     * l'autre (l'identifiant vient du contenu : un fichier déplacé reste retiré). Les playlists et favoris qui
+     * contiennent déjà ces titres continuent de les lire.
+     */
+    @Synchronized
+    fun hide(ids: Collection<String>) = saveHidden(hidden + ids.filter(LocalTrackId::isLocal))
+
+    /** Remet dans la liste tous les titres retirés. */
+    @Synchronized
+    fun restoreHidden() = saveHidden(emptySet())
 
     /** Les dossiers du téléphone qui contiennent de la musique, chacun avec ce que contiennent ses sous-dossiers. */
     suspend fun folders(): List<AudioFolder> = withContext(Dispatchers.IO) {
@@ -238,7 +261,28 @@ class LocalMusic(
         tmp.writeText(json.encodeToString(ListSerializer(Entry.serializer()), next.values.toList()))
         check(tmp.renameTo(index)) { "index non enregistré" }
         entries = next
-        _tracks.value = next.values.map { it.track }
+        publish()
+    }
+
+    private fun loadHidden(): Set<String> = runCatching {
+        json.decodeFromString(ListSerializer(String.serializer()), hiddenFile.readText()).toSet()
+    }.getOrDefault(emptySet())
+
+    private fun saveHidden(next: Set<String>) {
+        dir.mkdirs()
+        val tmp = File(dir, "hidden.json.tmp")
+        tmp.writeText(json.encodeToString(ListSerializer(String.serializer()), next.toList()))
+        check(tmp.renameTo(hiddenFile)) { "liste des titres retirés non enregistrée" }
+        hidden = next
+        publish()
+    }
+
+    private fun visible(): List<Track> = entries.values.map { it.track }.filterNot { it.id in hidden }
+
+    @Synchronized
+    private fun publish() {
+        _tracks.value = visible()
+        _hiddenCount.value = entries.keys.count { it in hidden }
     }
 
     companion object {

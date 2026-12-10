@@ -177,7 +177,7 @@ private fun LocalList(
     emptyDetail: String,
     actions: @Composable () -> Unit = {},
     downloadable: Boolean = false,
-    /** Retirer les titres choisis (par position) : playlist de l'utilisateur seulement. */
+    /** Retirer les titres choisis (par position) : playlist de l'utilisateur ou « Mes fichiers » ; null quand la liste ne se modifie pas. */
     onRemoveSelected: ((List<Int>) -> Unit)? = null,
     /** D'où vient la liste, retenu pour l'accueil ; null pour l'historique. */
     from: PlayContext? = null,
@@ -260,14 +260,18 @@ fun LocalFilesScreen(vm: AppViewModel) {
     val tracks by vm.localTracks.collectAsStateWithLifecycle()
     val scanning by vm.scanningFiles.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val hiddenCount by vm.hiddenLocalCount.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf<Track?>(null) }
     val none = settings.localFolders.isEmpty()
     LocalList(
         "Mes fichiers", { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 180.dp) }, tracks, vm,
         emptyTitle = if (none) "Ta musique, dans Unison" else if (scanning) "Lecture des dossiers…" else "Aucun titre",
         emptyDetail = if (none) "Choisis les dossiers de ton téléphone où est ta musique (MP3, M4A, FLAC, OGG…). Elle se lit même sans réseau."
+        else if (hiddenCount > 0) "Tous les titres de ces dossiers ont été retirés de la liste."
         else "Aucun fichier audio dans les dossiers choisis.",
         onMore = { _, t -> menu = t },
+        // Appui long : choisir plusieurs titres, puis « Retirer ».
+        onRemoveSelected = { positions -> vm.hideLocal(positions.mapNotNull { tracks.getOrNull(it)?.id }) },
         extra = {
             GlassButton(
                 if (none) "Choisir les dossiers" else "Dossiers",
@@ -275,10 +279,16 @@ fun LocalFilesScreen(vm: AppViewModel) {
                 Modifier.padding(bottom = 20.dp),
                 icon = if (none) R.drawable.ic_add_line else R.drawable.ic_edit_line,
             )
+            if (hiddenCount > 0) {
+                GlassButton(
+                    "Réafficher les titres retirés ($hiddenCount)", { vm.restoreHiddenLocal() },
+                    Modifier.padding(bottom = 20.dp), icon = R.drawable.ic_refresh_line,
+                )
+            }
         },
     )
     menu?.let { track ->
-        TrackMenu(track, vm, onDismiss = { menu = null })
+        TrackMenu(track, vm, onDismiss = { menu = null }, removeLabel = "Retirer de Mes fichiers", onRemove = { vm.hideLocal(listOf(track.id)) })
     }
 }
 
