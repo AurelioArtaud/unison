@@ -28,6 +28,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -44,6 +45,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import fr.lulu.unison.data.Prefs
+import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.data.Settings
 import fr.lulu.unison.model.PlayAnchor
 import fr.lulu.unison.model.Track
@@ -99,6 +101,7 @@ class PlaybackController(
     private val databaseProvider: DatabaseProvider,
     private val downloads: Downloads,
     private val connectivity: Connectivity,
+    private val localMusic: LocalMusic,
 ) {
     data class State(
         val loadedUid: String? = null,
@@ -281,8 +284,9 @@ class PlaybackController(
         return true
     }
 
-    /** Le titre peut se lire maintenant : réseau présent ou titre entièrement téléchargé. */
-    private fun playableHere(item: QueueItem) = connectivity.online.value || downloads.isComplete(item.track.id)
+    /** Le titre peut se lire maintenant : réseau présent, titre entièrement téléchargé ou fichier du téléphone. */
+    private fun playableHere(item: QueueItem) =
+        connectivity.online.value || downloads.isComplete(item.track.id) || localMusic.file(item.track.id) != null
 
     private val offlineSkipper = OfflineSkipper()
 
@@ -521,6 +525,12 @@ class PlaybackController(
             scope.launch { if (loaded != null) prepareNext(Gapless.upcoming(sessions.snapshot.value)) }
             return
         }
+        if (!sessions.snapshot.value.shared && localMusic.file(id) != null) {
+            prefetchedUid = next.uid
+            prefetchJob = null
+            scope.launch { if (loaded != null) prepareNext(Gapless.upcoming(sessions.snapshot.value)) }
+            return
+        }
         val ref = refOf(next.track)
         val request = settings.quality.toRequest()
         prefetchJob = scope.launch {
@@ -671,7 +681,9 @@ class PlaybackController(
     private fun buildPlayer(): ExoPlayer {
         // Titre téléchargé : lu dans le cache permanent, sans réseau ; sinon cache de lecture puis YouTube.
         val offline = CacheDataSource.Factory().setCache(downloads.cache).setCacheWriteDataSinkFactory(null)
-        val cached = DataSource.Factory { OfflineFirstDataSource(offline.createDataSource(), cacheFactory.createDataSource()) }
+        val cached = DataSource.Factory {
+            OfflineFirstDataSource(offline.createDataSource(), cacheFactory.createDataSource(), FileDataSource())
+        }
         // L'adresse réelle du flux n'est demandée à la source qu'au moment de lire (elle expire souvent en
         // quelques heures). Pour le titre suivant, elle a déjà été obtenue par [prefetch] : la résolution
         // ci-dessous est immédiate.
@@ -945,18 +957,28 @@ internal fun audioRenderers(context: Context, processor: BassBoostProcessor) = o
 
 /**
  * Lit un titre téléchargé dans le cache permanent (clé « dl: ») et tout le reste par le chemin habituel
- * (cache de lecture, puis réseau). Le choix se fait à l'ouverture, d'après la clé que donne la résolution.
+ * (cache de lecture, puis réseau). Un fichier du téléphone est lu directement, sans passer par un cache.
+ * Le choix se fait à l'ouverture, d'après l'adresse et la clé que donne la résolution.
  */
-private class OfflineFirstDataSource(private val offline: DataSource, private val online: DataSource) : DataSource {
+private class OfflineFirstDataSource(
+    private val offline: DataSource,
+    private val online: DataSource,
+    private val file: DataSource,
+) : DataSource {
     private var current: DataSource? = null
 
     override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
         offline.addTransferListener(transferListener)
         online.addTransferListener(transferListener)
+        file.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source = if (dataSpec.key?.startsWith(Downloads.KEY_PREFIX) == true) offline else online
+        val source = when {
+            dataSpec.uri.scheme == "file" -> file
+            dataSpec.key?.startsWith(Downloads.KEY_PREFIX) == true -> offline
+            else -> online
+        }
         current = source
         return source.open(dataSpec)
     }

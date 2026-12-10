@@ -172,11 +172,14 @@ object HomeRank {
      * contexte le plus chaud, puis [extra] (un favori au hasard).
      */
     fun seeds(history: List<HistoryRow>, rows: List<PlayContextRow>, extra: List<Track>, now: Long, hot: Int = 3, limit: Int = 5): List<Track> {
-        val byHeat = history.sortedByDescending { Frecency.at(it.heat, it.heatAt, now) }
+        // Un fichier du téléphone n'a pas de page YouTube Music : il ne peut pas servir de départ.
+        val byHeat = history.filterNot { LocalTrackId.isLocal(it.track.trackId) }
+            .sortedByDescending { Frecency.at(it.heat, it.heatAt, now) }
         val top = byHeat.take(hot)
         val ctx = rows.maxByOrNull { Frecency.at(it.heat, it.heatAt, now) }?.key
         val fromCtx = ctx?.let { k -> byHeat.firstOrNull { it.ctx == k && it !in top } }
-        return (top + listOfNotNull(fromCtx)).map { it.track.toTrack() }.plus(extra).distinctBy { it.id }.take(limit)
+        return (top + listOfNotNull(fromCtx)).map { it.track.toTrack() }.plus(extra.filterNot { LocalTrackId.isLocal(it.id) })
+            .distinctBy { it.id }.take(limit)
     }
 }
 

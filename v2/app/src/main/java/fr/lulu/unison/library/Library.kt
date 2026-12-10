@@ -235,6 +235,18 @@ interface LibraryDao {
         setFavoriteArtist(id, artist); setHistoryArtist(id, artist); setPlaylistArtist(id, artist); setDownloadArtist(id, artist)
     }
 
+    @Query("DELETE FROM history WHERE trackId = :id")
+    suspend fun removeHistory(id: String)
+
+    @Query("DELETE FROM playlist_track WHERE trackId = :id")
+    suspend fun removeFromAllPlaylists(id: String)
+
+    /** Retire un titre des favoris, des playlists et de l'historique. */
+    @Transaction
+    suspend fun forgetTrack(id: String) {
+        removeFavorite(id); removeFromAllPlaylists(id); removeHistory(id)
+    }
+
     @Query("UPDATE playlist SET name = :name WHERE pid = :pid")
     suspend fun renamePlaylist(pid: Long, name: String)
 
@@ -457,6 +469,7 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
     }
 
     suspend fun clearHistory() = dao.clearHistory()
+    suspend fun forgetTrack(id: String) = dao.forgetTrack(id)
 
     fun playlist(pid: Long): Flow<PlaylistRow?> = dao.playlist(pid)
     fun playlistTracks(pid: Long): Flow<List<PlaylistTrackRow>> = dao.playlistTracks(pid)

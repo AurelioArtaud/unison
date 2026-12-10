@@ -12,6 +12,8 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.importer.Importer
 import fr.lulu.unison.library.Library
+import fr.lulu.unison.library.LocalMusic
+import fr.lulu.unison.library.readAudioTags
 import fr.lulu.unison.library.NowPlayingContext
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.offline.Connectivity
@@ -91,6 +93,8 @@ class AppGraph(app: Application) {
     /** JioSaavn intégrée à l'app, en complément de YouTube Music. */
     val saavn = SaavnSource(http, sourcePolicy, userAgent)
     private val mediaHttp: OkHttpClient = http.newBuilder().addNetworkInterceptor(streamGuard.interceptor).build()
+    /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
+    val localMusic = LocalMusic(File(app.filesDir, "local"), ::readAudioTags)
     /** Résolution des flux : YouTube Music, ou la source choisie dans les réglages. */
     val resolver = SourceResolver(
         youtube = YouTubeSource(youtube, catalog),
@@ -102,6 +106,7 @@ class AppGraph(app: Application) {
         },
         settings = { settings.value.let { ResolverSettings(it.activeSource, it.fallbackToYouTube) } },
         shared = { sessions.snapshot.value.shared },
+        localFile = localMusic::file,
     )
     val library = Library(app)
     /** Chaque écoute, datée : la matière des Wrapped (mensuels et annuel). */
@@ -116,7 +121,7 @@ class AppGraph(app: Application) {
     private val mediaDb = StandaloneDatabaseProvider(app)
     val connectivity = Connectivity(app)
     val downloads = Downloads(app, mediaHttp, resolver, library, lyrics, prefs, mediaDb, scope)
-    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity)
+    val playback = PlaybackController(app, sessions, resolver, prefs, mediaHttp, mediaDb, downloads, connectivity, localMusic)
     val updates = UpdateManager(app, http)
     val subscriptions = Subscriptions(library, catalog, scope)
     val importer = Importer(app, library, catalog, scope, followArtists = subscriptions::importArtists)

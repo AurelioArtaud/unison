@@ -20,6 +20,9 @@ import fr.lulu.unison.library.DownloadRow
 import fr.lulu.unison.library.ArtistRank
 import fr.lulu.unison.library.Discover
 import fr.lulu.unison.library.ForYou
+import fr.lulu.unison.library.LocalMusic
+import fr.lulu.unison.library.LocalTrackId
+import fr.lulu.unison.library.displayName
 import fr.lulu.unison.library.HomeRank
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
@@ -274,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (track == null) { emit(LyricsUi.Idle); return@transformLatest }
             emit(LyricsUi.Loading(track.id))
             // Sans artiste (titre d'une page d'album enregistré avant correction) : on le redemande à YouTube Music.
-            val target = if (fr.lulu.unison.lyrics.LyricsQuery.artist(track).isNotBlank() || !online.value) track
+            val target = if (fr.lulu.unison.lyrics.LyricsQuery.artist(track).isNotBlank() || !online.value || LocalTrackId.isLocal(track.id)) track
             else withTimeoutOrNull(5_000) { runCatching { catalog.track(track.id) }.getOrNull() }
                 ?.artist?.takeIf { it.isNotBlank() }?.let { track.copy(artist = it) } ?: track
             val found = runCatching { graph.lyrics.lyricsFor(target) }.getOrNull()
@@ -462,11 +465,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearWrappedData() = viewModelScope.launch(Dispatchers.IO) { graph.wrapped.clear() }
 
     /** Garde ces titres sur le téléphone pour les écouter sans réseau. */
-    fun download(tracks: List<Track>) {
+    fun download(requested: List<Track>) {
+        val tracks = requested.filterNot { LocalTrackId.isLocal(it.id) }
+        if (tracks.isEmpty()) { toast("Déjà sur ton téléphone"); return }
         val missing = tracks.filter { downloadStatus.value[it.id] == null || downloadStatus.value[it.id]?.state == DownloadState.FAILED }
         if (missing.isEmpty()) { toast(if (tracks.size == 1) "Déjà téléchargé" else "Tout est déjà téléchargé"); return }
         downloads.download(missing)
         toast(if (missing.size == 1) "Téléchargement lancé" else "${missing.size} titres à télécharger")
+    }
+
+    // --- Mes fichiers ---
+
+    /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
+    val localTracks: StateFlow<List<Track>> = graph.localMusic.tracks
+
+    private val _addingFiles = MutableStateFlow(false)
+    /** Vrai pendant la copie des fichiers choisis. */
+    val addingFiles: StateFlow<Boolean> = _addingFiles.asStateFlow()
+
+    fun addLocalFiles(uris: List<android.net.Uri>) {
+        if (uris.isEmpty() || _addingFiles.value) return
+        _addingFiles.value = true
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>()
+                val results = uris.map { uri ->
+                    val name = withContext(Dispatchers.IO) { displayName(context, uri) }
+                    graph.localMusic.add(name) { context.contentResolver.openInputStream(uri) }
+                }
+                val added = results.count { it is LocalMusic.Added.Ok }
+                val failed = results.count { it is LocalMusic.Added.Failed }
+                toast(
+                    when {
+                        added == 0 && failed == 0 -> "Déjà dans Mes fichiers"
+                        added == 0 -> if (failed == 1) "Impossible d'ajouter ce fichier" else "Impossible d'ajouter ces fichiers"
+                        else -> (if (added == 1) "1 titre ajouté" else "$added titres ajoutés") +
+                            if (failed > 0) " · $failed illisible${if (failed > 1) "s" else ""}" else ""
+                    },
+                )
+            } finally {
+                _addingFiles.value = false
+            }
+        }
+    }
+
+    /** Efface la copie gardée par l'app et retire le titre des listes ; le fichier d'origine n'est pas touché. */
+    fun removeLocalFile(id: String) = viewModelScope.launch {
+        graph.localMusic.remove(id)
+        library.forgetTrack(id)
+        toast("Supprimé de Mes fichiers")
     }
 
     fun removeDownload(id: String) { downloads.remove(id); toast("Téléchargement supprimé") }
@@ -604,7 +651,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (q.isBlank()) { emit(null); return@transformLatest }
             delay(120)
             // Les albums enregistrés déjà ouverts (ou passés dans un mix) sont cherchés aussi, sans réseau.
-            val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + savedEntries(fetch = false)
+            val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + localEntries() + savedEntries(fetch = false)
             emit(withContext(Dispatchers.Default) { LibrarySearch.search(q, entries) })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -625,8 +672,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val offline = !online.value
-                val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + savedEntries(fetch = !offline)
-                val ready = if (offline) downloadStatus.value.filterValues { it.done }.keys else null
+                val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + localEntries() + savedEntries(fetch = !offline)
+                val ready = if (offline) downloadStatus.value.filterValues { it.done }.keys + localTracks.value.map { it.id } else null
                 val mix = withContext(Dispatchers.Default) { LibraryMix.build(entries, onlyIds = ready) }
                 when {
                     mix.isEmpty() && offline -> toast("Hors ligne : télécharge des titres pour lancer un mix")
@@ -638,6 +685,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun localEntries() = localTracks.value.map { LibraryEntry(it, LibrarySource.LocalFile) }
 
     /**
      * Titres des albums et playlists YouTube Music enregistrés : demandés au catalogue (quatre à la fois),

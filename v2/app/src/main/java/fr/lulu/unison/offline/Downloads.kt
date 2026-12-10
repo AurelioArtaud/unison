@@ -17,6 +17,7 @@ import fr.lulu.unison.data.Prefs
 import fr.lulu.unison.library.DownloadRow
 import fr.lulu.unison.library.DownloadState
 import fr.lulu.unison.library.Library
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.lyrics.LyricsRepository
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.source.SourceTrackId
@@ -209,7 +210,9 @@ class Downloads(
     fun loudnessOf(id: String): Double? = loudness[id]
 
     /** Télécharge ces titres (ceux déjà présents sont ignorés, ceux en échec sont relancés). */
-    fun download(tracks: List<Track>) {
+    fun download(requested: List<Track>) {
+        // Un fichier du téléphone est déjà là : rien à télécharger.
+        val tracks = requested.filterNot { LocalTrackId.isLocal(it.id) }
         if (tracks.isEmpty()) return
         scope.launch {
             withContext(Dispatchers.IO) { library.addDownloads(tracks) }

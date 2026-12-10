@@ -3,6 +3,7 @@ package fr.lulu.unison.playback
 import android.util.Log
 import fr.lulu.unison.artists.RadioMix
 import fr.lulu.unison.artists.Subscriptions
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.RepeatMode
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.model.Track
@@ -52,11 +53,11 @@ class AutoQueue(
     }
 
     /**
-     * Identifiant YouTube Music d'où partir : le titre lui-même, ou pour un titre d'une source importée,
-     * le même enregistrement retrouvé sur YouTube Music.
+     * Identifiant YouTube Music d'où partir : le titre lui-même, ou pour un titre d'une source importée ou
+     * un fichier du téléphone, le même enregistrement retrouvé sur YouTube Music.
      */
     private suspend fun seedFor(track: Track): String {
-        if (!SourceTrackId.isSource(track.id)) return track.id
+        if (!SourceTrackId.isSource(track.id) && !LocalTrackId.isLocal(track.id)) return track.id
         val target = TrackMatcher.Candidate(track.title, track.artist, track.durationMs)
         val found = catalog.search("${track.title} ${track.artist}", SearchFilter.SONGS).filterIsInstance<SongItem>().map { it.track }
         // À défaut du même enregistrement, le premier titre trouvé donne une radio proche.

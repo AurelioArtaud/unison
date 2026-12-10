@@ -132,6 +132,7 @@ import fr.lulu.unison.ui.screens.HomeScreen
 import fr.lulu.unison.ui.screens.ImportScreen
 import fr.lulu.unison.ui.screens.LibraryScreen
 import fr.lulu.unison.ui.screens.LibrarySearchScreen
+import fr.lulu.unison.ui.screens.LocalFilesScreen
 import fr.lulu.unison.ui.screens.PlayerPage
 import fr.lulu.unison.ui.screens.PlayerScreen
 import fr.lulu.unison.ui.screens.PlaylistScreen
@@ -314,6 +315,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
             settingsPage = { page -> navController.navigate("settings/$page") },
             scanPc = { scanForPc = true; scanning = true },
             downloads = { navController.navigate("downloads") },
+            localFiles = { navController.navigate("local-files") },
             import = { navController.navigate("import") },
             librarySearch = { navController.navigate("library-search") },
             together = { togetherOpen = true },
@@ -373,6 +375,7 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
                             SettingsPage.of(entry.arguments?.getString("page"))?.let { SettingsPageScreen(it, vm) }
                         }
                         page("downloads") { DownloadsScreen(vm) }
+                        page("local-files") { LocalFilesScreen(vm) }
                         page("import") { ImportScreen(vm) }
                         page("library-search") { LibrarySearchScreen(vm) }
                         page("wrapped") { WrappedListScreen(vm) }

@@ -1,6 +1,7 @@
 package fr.lulu.unison.source
 
 import android.util.Log
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.youtube.Quality
 import kotlinx.coroutines.CancellationException
@@ -12,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** D'où vient le son d'un titre : le lecteur et les téléchargements ne connaissent que cette interface. */
@@ -75,6 +77,8 @@ class SourceResolver(
     private val shared: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
     private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** Fichier d'un titre ajouté depuis le téléphone, ou null s'il n'est pas sur celui-ci. */
+    private val localFile: (id: String) -> File? = { null },
 ) : StreamResolver {
     private class Match(val trackId: String?, val until: Long)
     private class Found(val source: MusicSource, val trackId: String, val info: StreamInfo)
@@ -94,6 +98,7 @@ class SourceResolver(
     override suspend fun resolve(ref: TrackRef, request: StreamRequest, purpose: StreamResolver.Purpose): StreamInfo {
         val s = settings()
         val budget = if (purpose == StreamResolver.Purpose.DOWNLOAD) DOWNLOAD_BUDGET_MS else PLAY_BUDGET_MS
+        if (LocalTrackId.isLocal(ref.id)) return resolveLocal(ref, request, purpose, budget)
         val src = SourceTrackId.parse(ref.id)
         if (src != null) {
             val (configId, trackId) = src
@@ -142,6 +147,21 @@ class SourceResolver(
         return served(ref.id, youtube, ref.id, info ?: throw StreamUnavailableException("Titre indisponible"))
     }
 
+    /**
+     * Fichier du téléphone : lu directement. À plusieurs, comme pour une source importée, chacun cherche d'abord
+     * le titre sur YouTube Music pour que tous jouent le même enregistrement. Un téléphone qui n'a pas le fichier
+     * (invité d'une session, bibliothèque restaurée) ne peut compter que sur YouTube Music.
+     */
+    private suspend fun resolveLocal(ref: TrackRef, request: StreamRequest, purpose: StreamResolver.Purpose, budget: Long): StreamInfo {
+        val file = localFile(ref.id)
+        if (file == null || (shared() && purpose == StreamResolver.Purpose.PLAY)) {
+            attempt(budget) { matchIn(youtube, SourceIds.YOUTUBE, ref, budget)?.let { id -> youtube.stream(id, request)?.let { id to it } } }
+                ?.let { (id, info) -> return served(ref.id, youtube, id, info) }
+        }
+        if (file == null) throw StreamUnavailableException("Fichier absent de ce téléphone")
+        return StreamInfo(url = file.toURI().toString(), expiresAtMs = Long.MAX_VALUE, sourceId = SourceIds.LOCAL, cacheKey = ref.id)
+    }
+
     override suspend fun upgrade(ref: TrackRef, request: StreamRequest): StreamInfo? {
         val imp = substituteFor(ref, request) ?: return null
         return find(imp.source, ref, request)?.info
@@ -179,7 +199,7 @@ class SourceResolver(
 
     /** Source importée qui peut jouer à la place de YouTube Music le titre YouTube [ref], ou null. */
     private fun substituteFor(ref: TrackRef, request: StreamRequest): ImportedSource? {
-        if (SourceTrackId.parse(ref.id) != null || shared() || request != StreamRequest.Best) return null
+        if (SourceTrackId.parse(ref.id) != null || LocalTrackId.isLocal(ref.id) || shared() || request != StreamRequest.Best) return null
         val s = settings()
         val id = s.activeSource.takeIf { it != SourceIds.YOUTUBE } ?: return null
         // Sans repli, c'est la source ou rien : elle reste demandée même après un échec.

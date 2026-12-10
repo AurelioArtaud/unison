@@ -26,6 +26,8 @@ class Nav(
     /** Scanne le QR code de synchro affiché par l'ordinateur. */
     val scanPc: () -> Unit,
     val downloads: () -> Unit,
+    /** Les fichiers audio du téléphone ajoutés à l'app. */
+    val localFiles: () -> Unit,
     val import: () -> Unit,
     /** Recherche dans la bibliothèque (favoris, playlists, téléchargements, historique). */
     val librarySearch: () -> Unit,
