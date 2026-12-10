@@ -241,8 +241,7 @@ class PlaybackController(
         // (quelques millisecondes au démarrage) plutôt que de sauter un titre qui était sur le téléphone.
         if (!connectivity.online.value && !downloads.ready.value) return
         if (skipIfOffline(s, item)) return
-        // À plusieurs, chaque titre se termine en pause : le suivant part à l'heure commune, pas dès que ce téléphone a fini.
-        if (exo.pauseAtEndOfMediaItems != s.shared) exo.pauseAtEndOfMediaItems = s.shared
+        updatePauseAtEnd(s.shared)
         val moved = place(item, a)
         // Écoute devenue partagée sur un titre passé à la source : retour au fichier YouTube Music des autres.
         if (s.shared && exo.currentMediaItem?.mediaId == item.uid && exo.currentMediaItem?.let(::viaOf) != null) {
@@ -789,7 +788,17 @@ class PlaybackController(
     }
 
     /** Fait baisser le son à l'approche de l'arrêt, puis arrête la musique ; annule le minuteur si on se met à écouter à plusieurs. */
+    /**
+     * À plusieurs, chaque titre se termine en pause : le suivant part à l'heure commune, pas dès que ce téléphone a fini.
+     * Seul, avec le minuteur « à la fin du titre », aussi : sans ça le suivant s'enchaîne et on en entend le début.
+     */
+    private fun updatePauseAtEnd(shared: Boolean) {
+        val pause = shared || sleep.state.value?.let { it.endsAtMs == null } == true
+        if (exo.pauseAtEndOfMediaItems != pause) exo.pauseAtEndOfMediaItems = pause
+    }
+
     private fun sleepTick() {
+        if (loaded != null) updatePauseAtEnd(sessions.snapshot.value.shared)
         if (sleep.state.value == null) {
             if (sleepGain != 1f) { sleepGain = 1f; applyVolume() }
             return
@@ -841,9 +850,11 @@ class PlaybackController(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 // À plusieurs : fin du titre, le lecteur attend en pause que l'hôte donne le départ du suivant.
+                // Seul, c'est le minuteur « à la fin du titre » : la session passe au suivant, qui reste en pause.
                 val uid = loaded?.uid ?: return
                 finishedUid = uid
                 if (sessions.isHost) sessions.local.trackEnded(uid)
+                if (sleep.trackEnded()) stopForSleep()
                 return
             }
             // Une autre app a pris le son, ou le casque a été débranché : c'est une vraie pause.
