@@ -109,17 +109,8 @@ fun TrackMenu(
     val download = downloads[track.id]
     var picking by remember { mutableStateOf(false) }
     val local = LocalTrackId.isLocal(track.id)
-    var deleting by remember { mutableStateOf(false) }
-    if (deleting) {
-        Confirm(
-            "Supprimer ce titre ?", "Il disparaît de l'app, de tes favoris et de tes playlists. Le fichier d'origine reste sur ton téléphone.",
-            "Supprimer", onDismiss = { deleting = false; onDismiss() },
-        ) { vm.removeLocalFile(track.id); deleting = false; onDismiss() }
-        return
-    }
     if (picking) { PlaylistPicker(listOf(track), vm, onDismiss = { picking = false; onDismiss() }); return }
-    // Un fichier a « Supprimer » tout en bas : la feuille s'ouvre en entier pour qu'on le voie.
-    Sheet(onDismiss, expand = local) {
+    Sheet(onDismiss) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(track.cover, 52.dp, shape = Radius.Control)
             Spacer(Modifier.width(14.dp))
@@ -158,9 +149,6 @@ fun TrackMenu(
         }
         if (removeLabel != null && onRemove != null) {
             SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
-        }
-        if (local && onRemove == null) {
-            SheetAction(R.drawable.ic_delete_line, "Supprimer de Mes fichiers", tint = Ink.Danger) { deleting = true }
         }
     }
 }

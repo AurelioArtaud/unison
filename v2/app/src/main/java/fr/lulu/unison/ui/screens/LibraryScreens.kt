@@ -3,8 +3,6 @@ package fr.lulu.unison.ui.screens
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.LibrarySearch
 import fr.lulu.unison.library.LocalTrackId
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +101,7 @@ fun LibraryScreen(vm: AppViewModel) {
             ) { GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, 54.dp) }
             LibraryRow(
                 "Mes fichiers",
-                if (localTracks.isEmpty()) "Ajoute la musique de ton téléphone" else plural(localTracks.size, "titre"),
+                if (localTracks.isEmpty()) "La musique de ton téléphone" else plural(localTracks.size, "titre"),
                 onClick = nav.localFiles,
             ) { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 54.dp) }
         }
@@ -255,26 +253,27 @@ fun HistoryScreen(vm: AppViewModel) {
     )
 }
 
-/** La musique de l'utilisateur : les fichiers audio qu'il a ajoutés depuis son téléphone. */
+/** La musique de l'utilisateur : les fichiers audio des dossiers qu'il a choisis sur son téléphone. */
 @Composable
 fun LocalFilesScreen(vm: AppViewModel) {
+    val nav = LocalNav.current
     val tracks by vm.localTracks.collectAsStateWithLifecycle()
-    val adding by vm.addingFiles.collectAsStateWithLifecycle()
+    val scanning by vm.scanningFiles.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf<Track?>(null) }
-    // Sélecteur de fichiers d'Android : l'app ne voit que ce qu'on choisit, sans demander d'autorisation.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), vm::addLocalFiles)
+    val none = settings.localFolders.isEmpty()
     LocalList(
         "Mes fichiers", { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 180.dp) }, tracks, vm,
-        emptyTitle = "Ta musique, dans Unison",
-        emptyDetail = "Choisis des fichiers audio sur ton téléphone (MP3, M4A, FLAC, OGG…). Ils se lisent même sans réseau.",
+        emptyTitle = if (none) "Ta musique, dans Unison" else if (scanning) "Lecture des dossiers…" else "Aucun titre",
+        emptyDetail = if (none) "Choisis les dossiers de ton téléphone où est ta musique (MP3, M4A, FLAC, OGG…). Elle se lit même sans réseau."
+        else "Aucun fichier audio dans les dossiers choisis.",
         onMore = { _, t -> menu = t },
         extra = {
             GlassButton(
-                if (adding) "Ajout en cours…" else "Ajouter des fichiers",
-                { picker.launch(arrayOf("audio/*", "application/ogg")) },
+                if (none) "Choisir les dossiers" else "Dossiers",
+                { nav.settingsPage(SettingsPage.LocalFiles.route) },
                 Modifier.padding(bottom = 20.dp),
-                icon = R.drawable.ic_add_line,
-                enabled = !adding,
+                icon = if (none) R.drawable.ic_add_line else R.drawable.ic_edit_line,
             )
         },
     )

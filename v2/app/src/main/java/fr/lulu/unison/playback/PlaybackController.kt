@@ -28,7 +28,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.DatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.FileDataSource
+import androidx.media3.datasource.ContentDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -286,7 +286,7 @@ class PlaybackController(
 
     /** Le titre peut se lire maintenant : réseau présent, titre entièrement téléchargé ou fichier du téléphone. */
     private fun playableHere(item: QueueItem) =
-        connectivity.online.value || downloads.isComplete(item.track.id) || localMusic.file(item.track.id) != null
+        connectivity.online.value || downloads.isComplete(item.track.id) || localMusic.uri(item.track.id) != null
 
     private val offlineSkipper = OfflineSkipper()
 
@@ -525,7 +525,7 @@ class PlaybackController(
             scope.launch { if (loaded != null) prepareNext(Gapless.upcoming(sessions.snapshot.value)) }
             return
         }
-        if (!sessions.snapshot.value.shared && localMusic.file(id) != null) {
+        if (!sessions.snapshot.value.shared && localMusic.uri(id) != null) {
             prefetchedUid = next.uid
             prefetchJob = null
             scope.launch { if (loaded != null) prepareNext(Gapless.upcoming(sessions.snapshot.value)) }
@@ -682,7 +682,7 @@ class PlaybackController(
         // Titre téléchargé : lu dans le cache permanent, sans réseau ; sinon cache de lecture puis YouTube.
         val offline = CacheDataSource.Factory().setCache(downloads.cache).setCacheWriteDataSinkFactory(null)
         val cached = DataSource.Factory {
-            OfflineFirstDataSource(offline.createDataSource(), cacheFactory.createDataSource(), FileDataSource())
+            OfflineFirstDataSource(offline.createDataSource(), cacheFactory.createDataSource(), ContentDataSource(context))
         }
         // L'adresse réelle du flux n'est demandée à la source qu'au moment de lire (elle expire souvent en
         // quelques heures). Pour le titre suivant, elle a déjà été obtenue par [prefetch] : la résolution
@@ -975,7 +975,7 @@ private class OfflineFirstDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         val source = when {
-            dataSpec.uri.scheme == "file" -> file
+            dataSpec.uri.scheme == "content" -> file
             dataSpec.key?.startsWith(Downloads.KEY_PREFIX) == true -> offline
             else -> online
         }

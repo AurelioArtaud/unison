@@ -13,7 +13,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** D'où vient le son d'un titre : le lecteur et les téléchargements ne connaissent que cette interface. */
@@ -77,8 +76,8 @@ class SourceResolver(
     private val shared: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
     private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    /** Fichier d'un titre ajouté depuis le téléphone, ou null s'il n'est pas sur celui-ci. */
-    private val localFile: (id: String) -> File? = { null },
+    /** Adresse du fichier d'un titre des dossiers du téléphone, ou null s'il n'est pas sur celui-ci. */
+    private val localUri: (id: String) -> String? = { null },
 ) : StreamResolver {
     private class Match(val trackId: String?, val until: Long)
     private class Found(val source: MusicSource, val trackId: String, val info: StreamInfo)
@@ -153,13 +152,13 @@ class SourceResolver(
      * (invité d'une session, bibliothèque restaurée) ne peut compter que sur YouTube Music.
      */
     private suspend fun resolveLocal(ref: TrackRef, request: StreamRequest, purpose: StreamResolver.Purpose, budget: Long): StreamInfo {
-        val file = localFile(ref.id)
+        val file = localUri(ref.id)
         if (file == null || (shared() && purpose == StreamResolver.Purpose.PLAY)) {
             attempt(budget) { matchIn(youtube, SourceIds.YOUTUBE, ref, budget)?.let { id -> youtube.stream(id, request)?.let { id to it } } }
                 ?.let { (id, info) -> return served(ref.id, youtube, id, info) }
         }
         if (file == null) throw StreamUnavailableException("Fichier absent de ce téléphone")
-        return StreamInfo(url = file.toURI().toString(), expiresAtMs = Long.MAX_VALUE, sourceId = SourceIds.LOCAL, cacheKey = ref.id)
+        return StreamInfo(url = file, expiresAtMs = Long.MAX_VALUE, sourceId = SourceIds.LOCAL, cacheKey = ref.id)
     }
 
     override suspend fun upgrade(ref: TrackRef, request: StreamRequest): StreamInfo? {

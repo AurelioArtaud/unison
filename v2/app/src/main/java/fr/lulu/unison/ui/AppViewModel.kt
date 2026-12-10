@@ -22,7 +22,6 @@ import fr.lulu.unison.library.Discover
 import fr.lulu.unison.library.ForYou
 import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.library.LocalTrackId
-import fr.lulu.unison.library.displayName
 import fr.lulu.unison.library.HomeRank
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
@@ -479,42 +478,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
     val localTracks: StateFlow<List<Track>> = graph.localMusic.tracks
 
-    private val _addingFiles = MutableStateFlow(false)
-    /** Vrai pendant la copie des fichiers choisis. */
-    val addingFiles: StateFlow<Boolean> = _addingFiles.asStateFlow()
+    /** Vrai pendant la lecture des dossiers. */
+    val scanningFiles: StateFlow<Boolean> = graph.localMusic.scanning
 
-    fun addLocalFiles(uris: List<android.net.Uri>) {
-        if (uris.isEmpty() || _addingFiles.value) return
-        _addingFiles.value = true
-        viewModelScope.launch {
-            try {
-                val context = getApplication<Application>()
-                val results = uris.map { uri ->
-                    val name = withContext(Dispatchers.IO) { displayName(context, uri) }
-                    graph.localMusic.add(name) { context.contentResolver.openInputStream(uri) }
-                }
-                val added = results.count { it is LocalMusic.Added.Ok }
-                val failed = results.count { it is LocalMusic.Added.Failed }
-                toast(
-                    when {
-                        added == 0 && failed == 0 -> "Déjà dans Mes fichiers"
-                        added == 0 -> if (failed == 1) "Impossible d'ajouter ce fichier" else "Impossible d'ajouter ces fichiers"
-                        else -> (if (added == 1) "1 titre ajouté" else "$added titres ajoutés") +
-                            if (failed > 0) " · $failed illisible${if (failed > 1) "s" else ""}" else ""
-                    },
-                )
-            } finally {
-                _addingFiles.value = false
-            }
-        }
-    }
+    /** Le droit de lire la musique du téléphone est accordé. */
+    fun localAllowed() = graph.localMusic.allowed()
 
-    /** Efface la copie gardée par l'app et retire le titre des listes ; le fichier d'origine n'est pas touché. */
-    fun removeLocalFile(id: String) = viewModelScope.launch {
-        graph.localMusic.remove(id)
-        library.forgetTrack(id)
-        toast("Supprimé de Mes fichiers")
-    }
+    /** Les dossiers du téléphone qui contiennent de la musique. */
+    suspend fun audioFolders(): List<fr.lulu.unison.library.AudioFolder> = graph.localMusic.folders()
+
+    fun setLocalFolders(folders: Set<String>) = viewModelScope.launch { graph.prefs.setLocalFolders(LocalMusic.simplify(folders)) }
+    fun setEnrichLocal(on: Boolean) = viewModelScope.launch { graph.prefs.setEnrichLocal(on) }
+    /** Relit les dossiers choisis (après avoir accordé l'autorisation, par exemple). */
+    fun rescanLocal() = graph.rescanLocal()
 
     fun removeDownload(id: String) { downloads.remove(id); toast("Téléchargement supprimé") }
     fun removeDownloads(ids: List<String>) { ids.forEach(downloads::remove); toast("Téléchargements supprimés") }

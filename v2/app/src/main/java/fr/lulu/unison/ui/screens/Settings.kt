@@ -64,6 +64,14 @@ import fr.lulu.unison.ui.theme.Type
 import fr.lulu.unison.update.Release
 import fr.lulu.unison.update.UpdateState
 import fr.lulu.unison.youtube.Quality
+import fr.lulu.unison.library.AudioFolder
+import fr.lulu.unison.library.LocalMusic
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -74,6 +82,7 @@ enum class SettingsPage(val route: String, val title: String) {
     Sources("sources", "Sources audio"),
     Account("compte", "Compte YouTube"),
     Storage("stockage", "Téléchargements et stockage"),
+    LocalFiles("fichiers", "Fichiers du téléphone"),
     Sync("synchro", "Synchronisation"),
     Appearance("apparence", "Apparence"),
     About("a-propos", "À propos"),
@@ -137,6 +146,10 @@ fun SettingsScreen(vm: AppViewModel) {
                     "cache de ${cacheLabel(settings.cacheMb)}",
                 ).joinToString(" · "))
                 RowDivider()
+                PageRow(SettingsPage.LocalFiles, R.drawable.ic_phone_line,
+                    LocalMusic.included(settings.localFolders).takeIf { it.isNotEmpty() }?.joinToString(" · ") { it.trimEnd('/').substringAfterLast('/') }
+                        ?: "Ta musique, depuis les dossiers du téléphone")
+                RowDivider()
                 PageRow(SettingsPage.Sync, R.drawable.ic_share_line, sync.pairing?.let { "Ordinateur ${it.host}" } ?: "Écoutes partagées avec un ordinateur")
                 RowDivider()
                 LinkRow(R.drawable.ic_import_line, "Importer", "Favoris et playlists d'un export CSV (Deezer, Spotify…)", nav.import)
@@ -179,6 +192,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
                 SettingsPage.Sources -> SourcesPanel(vm)
                 SettingsPage.Account -> YouTubeAccountPanel(vm)
                 SettingsPage.Storage -> StoragePage(vm)
+                SettingsPage.LocalFiles -> LocalFilesPage(vm)
                 SettingsPage.Sync -> SyncPage(vm)
                 SettingsPage.Appearance -> AppearancePage(vm)
                 SettingsPage.About -> AboutPage(vm)
@@ -269,6 +283,121 @@ private fun StoragePage(vm: AppViewModel) {
         Text("Un titre déjà écouté se relance sans le retélécharger. Pris en compte au prochain lancement.", style = Type.Caption, color = Ink.Tertiary)
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(256, 512, 1024, 2048).forEach { mb -> Chip(cacheLabel(mb), settings.cacheMb == mb, onClick = { vm.setCacheMb(mb) }) }
+        }
+    }
+}
+
+/** Les dossiers du téléphone dont la musique apparaît dans « Mes fichiers », et le complément en ligne. */
+@Composable
+private fun LocalFilesPage(vm: AppViewModel) {
+    val context = LocalContext.current
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val tracks by vm.localTracks.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(vm.localAllowed()) }
+    var refused by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        allowed = it
+        refused = !it
+        if (it) vm.rescanLocal()
+    }
+    // Retour des réglages d'Android, où l'autorisation a pu être donnée.
+    LifecycleResumeEffect(Unit) {
+        val now = vm.localAllowed()
+        if (now && !allowed) vm.rescanLocal()
+        allowed = now
+        onPauseOrDispose { }
+    }
+    var folders by remember { mutableStateOf<List<AudioFolder>?>(null) }
+    LaunchedEffect(allowed) { if (allowed) folders = vm.audioFolders() }
+    var at by rememberSaveable { mutableStateOf("") }
+
+    if (!allowed) {
+        GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+            Text("Accès à ta musique", style = Type.Row, color = Ink.Primary)
+            Text(
+                "Unison lit les fichiers audio des dossiers que tu choisis, sur place : rien n'est copié ni envoyé.",
+                style = Type.Caption, color = Ink.Tertiary,
+            )
+            Spacer(Modifier.height(14.dp))
+            if (refused) PrimaryButton("Ouvrir les réglages d'Android", onClick = {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", context.packageName, null)),
+                )
+            }, modifier = Modifier.fillMaxWidth())
+            else PrimaryButton("Autoriser", onClick = { launcher.launch(Manifest.permission.READ_MEDIA_AUDIO) }, modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
+
+    val all = folders
+    val chosen = settings.localFolders
+    Label(if (at.isEmpty()) "Dossiers" else at.trimEnd('/'), top = 4.dp)
+    GlassPanel(Modifier.fillMaxWidth()) {
+        if (at.isNotEmpty()) {
+            LinkRow(R.drawable.ic_left_line, "Retour", LocalMusic.parentOf(at).trimEnd('/').ifEmpty { "Tous les dossiers" }) { at = LocalMusic.parentOf(at) }
+            RowDivider()
+        }
+        when {
+            all == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Spinner() }
+            all.isEmpty() -> Text(
+                "Aucune musique trouvée sur ce téléphone.", style = Type.Caption, color = Ink.Tertiary,
+                modifier = Modifier.padding(16.dp),
+            )
+            else -> {
+                val children = all.filter { LocalMusic.parentOf(it.path) == at }
+                children.forEachIndexed { i, f ->
+                    if (i > 0) RowDivider()
+                    val inside = all.any { LocalMusic.parentOf(it.path) == f.path }
+                    FolderRow(
+                        f, checked = LocalMusic.isChosen(chosen, f.path),
+                        partial = LocalMusic.isPartial(chosen, f.path),
+                        onToggle = { vm.setLocalFolders(LocalMusic.toggle(chosen, f.path)) },
+                        onOpen = if (inside) ({ at = f.path }) else null,
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        if (chosen.isEmpty()) "Coche les dossiers où est ta musique : leurs sous-dossiers sont compris."
+        else "${plural(tracks.size, "titre")} dans Mes fichiers. Les fichiers ajoutés ensuite apparaissent d'eux-mêmes.",
+        style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+    )
+    Label("Infos manquantes")
+    GlassPanel(Modifier.fillMaxWidth(), padding = PaddingValues(16.dp)) {
+        SwitchRow(
+            "Compléter avec YouTube Music",
+            "Ajoute la pochette, l'artiste ou l'album qui manquent à un fichier quand le même titre est trouvé. Ce que dit le fichier n'est jamais remplacé.",
+            settings.enrichLocal,
+        ) { vm.setEnrichLocal(!settings.enrichLocal) }
+    }
+}
+
+/** Un dossier : la case coche le dossier entier ; la flèche ouvre ses sous-dossiers. */
+@Composable
+private fun FolderRow(folder: AudioFolder, checked: Boolean, partial: Boolean, onToggle: () -> Unit, onOpen: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().pressable(scale = 0.985f, onClick = onOpen ?: onToggle).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(26.dp).clip(Radius.Control)
+                .background(if (checked) Ink.Accent else Ink.FillStrong)
+                .then(if (partial) Modifier.border(1.5.dp, Ink.Accent, Radius.Control) else Modifier)
+                .pressable(scale = 0.9f, onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Glyph(R.drawable.ic_check_line, tint = Color.White, size = 18.dp)
+            else if (partial) Box(Modifier.size(width = 10.dp, height = 2.dp).background(Ink.Accent))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(folder.name, style = Type.Row, color = Ink.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(plural(folder.count, "fichier"), style = Type.Caption, color = Ink.Tertiary, maxLines = 1)
+        }
+        if (onOpen != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Glyph(R.drawable.ic_right_line, tint = Ink.Tertiary, size = 18.dp)
         }
     }
 }
@@ -537,3 +666,4 @@ private fun cleanNotes(md: String) = md.lines()
     .map { it.trim().trimStart('#', '>', ' ').replace("**", "").replace("`", "") }
     .filter { it.isNotBlank() && !it.startsWith("Signature SHA") }
     .joinToString("\n")
+private fun plural(n: Int, word: String) = if (n <= 1) "$n $word" else "$n ${word}s"

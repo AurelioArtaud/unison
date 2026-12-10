@@ -235,16 +235,17 @@ interface LibraryDao {
         setFavoriteArtist(id, artist); setHistoryArtist(id, artist); setPlaylistArtist(id, artist); setDownloadArtist(id, artist)
     }
 
-    @Query("DELETE FROM history WHERE trackId = :id")
-    suspend fun removeHistory(id: String)
+    @Query("UPDATE favorite SET artist = :artist, album = :album, cover = :cover WHERE trackId = :id")
+    suspend fun setFavoriteInfo(id: String, artist: String, album: String, cover: String)
+    @Query("UPDATE history SET artist = :artist, album = :album, cover = :cover WHERE trackId = :id")
+    suspend fun setHistoryInfo(id: String, artist: String, album: String, cover: String)
+    @Query("UPDATE playlist_track SET artist = :artist, album = :album, cover = :cover WHERE trackId = :id")
+    suspend fun setPlaylistInfo(id: String, artist: String, album: String, cover: String)
 
-    @Query("DELETE FROM playlist_track WHERE trackId = :id")
-    suspend fun removeFromAllPlaylists(id: String)
-
-    /** Retire un titre des favoris, des playlists et de l'historique. */
+    /** Reporte l'artiste, l'album et la pochette d'un titre partout où il est rangé. */
     @Transaction
-    suspend fun forgetTrack(id: String) {
-        removeFavorite(id); removeFromAllPlaylists(id); removeHistory(id)
+    suspend fun setTrackInfo(id: String, artist: String, album: String, cover: String) {
+        setFavoriteInfo(id, artist, album, cover); setHistoryInfo(id, artist, album, cover); setPlaylistInfo(id, artist, album, cover)
     }
 
     @Query("UPDATE playlist SET name = :name WHERE pid = :pid")
@@ -469,7 +470,8 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
     }
 
     suspend fun clearHistory() = dao.clearHistory()
-    suspend fun forgetTrack(id: String) = dao.forgetTrack(id)
+    /** Un titre des fichiers du téléphone a été complété : ses copies rangées dans la bibliothèque aussi. */
+    suspend fun refreshTrack(t: Track) = dao.setTrackInfo(t.id, t.artist, t.album, t.cover)
 
     fun playlist(pid: Long): Flow<PlaylistRow?> = dao.playlist(pid)
     fun playlistTracks(pid: Long): Flow<List<PlaylistTrackRow>> = dao.playlistTracks(pid)
