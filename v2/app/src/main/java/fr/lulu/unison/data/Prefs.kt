@@ -39,6 +39,10 @@ data class Settings(
     val fallbackToYouTube: Boolean = true,
     /** Réduire les animations du lecteur : pochette, barre, paroles et reflets passent sans transition. */
     val reduceMotion: Boolean = false,
+    /** Dossiers du téléphone dont la musique apparaît dans « Mes fichiers » (« Music/ », « Download/Rap/ »…). */
+    val localFolders: Set<String> = emptySet(),
+    /** Compléter la pochette, l'artiste ou l'album qui manquent à un fichier d'après YouTube Music. */
+    val enrichLocal: Boolean = true,
 ) {
     /** Niveau appliqué : 0 quand le renfort est coupé. */
     val bassBoost: Int get() = if (bassBoostOn) bassLevel.coerceIn(1, 5) else 0
@@ -73,6 +77,8 @@ class Prefs(private val context: Context) {
     private val kSource = stringPreferencesKey("active_source")
     private val kFallback = booleanPreferencesKey("fallback_youtube")
     private val kReduceMotion = booleanPreferencesKey("reduce_motion")
+    private val kLocalFolders = stringSetPreferencesKey("local_folders")
+    private val kEnrichLocal = booleanPreferencesKey("enrich_local")
     private val kWrappedSeen = stringSetPreferencesKey("wrapped_seen")
     private val kDevMode = booleanPreferencesKey("dev_mode")
     private val kDevNoMin = booleanPreferencesKey("dev_wrapped_no_min")
@@ -94,6 +100,8 @@ class Prefs(private val context: Context) {
             activeSource = p[kSource]?.ifBlank { null } ?: SourceIds.YOUTUBE,
             fallbackToYouTube = p[kFallback] ?: true,
             reduceMotion = p[kReduceMotion] ?: false,
+            localFolders = p[kLocalFolders] ?: emptySet(),
+            enrichLocal = p[kEnrichLocal] ?: true,
         )
     }
 
@@ -136,6 +144,8 @@ class Prefs(private val context: Context) {
     suspend fun setActiveSource(id: String) { context.store.edit { it[kSource] = id } }
     suspend fun setFallbackToYouTube(on: Boolean) { context.store.edit { it[kFallback] = on } }
     suspend fun setReduceMotion(on: Boolean) { context.store.edit { it[kReduceMotion] = on } }
+    suspend fun setLocalFolders(folders: Set<String>) { context.store.edit { it[kLocalFolders] = folders } }
+    suspend fun setEnrichLocal(on: Boolean) { context.store.edit { it[kEnrichLocal] = on } }
 
     private fun defaultName(): String = Build.MODEL?.take(24)?.ifBlank { null } ?: "Mon téléphone"
 }

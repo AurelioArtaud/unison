@@ -66,4 +66,6 @@ object SourceIds {
     const val YOUTUBE = "yt"
     /** JioSaavn, intégrée à l'app en complément de YouTube Music ; jamais supprimable non plus. */
     const val SAAVN = "saavn"
+    /** Fichier ajouté depuis le téléphone. */
+    const val LOCAL = "local"
 }

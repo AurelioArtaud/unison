@@ -11,6 +11,8 @@ sealed interface LibrarySource {
     data class Playlist(val name: String) : LibrarySource
     data class History(val plays: Int) : LibrarySource
     data object Download : LibrarySource
+    /** Fichier ajouté depuis le téléphone. */
+    data object LocalFile : LibrarySource
     /** Album ou playlist YouTube Music enregistré dans la bibliothèque. */
     data class Saved(val title: String) : LibrarySource
 }
@@ -29,6 +31,7 @@ data class LibraryHit(val track: Track, val sources: List<LibrarySource>) {
         is LibrarySource.Playlist -> 1
         is LibrarySource.Saved -> 2
         LibrarySource.Download -> 3
+        LibrarySource.LocalFile -> 3
         is LibrarySource.History -> 4
     }
 
@@ -36,6 +39,7 @@ data class LibraryHit(val track: Track, val sources: List<LibrarySource>) {
         LibrarySource.Favorite -> "Favoris"
         is LibrarySource.Playlist -> s.name
         LibrarySource.Download -> "Téléchargé"
+        LibrarySource.LocalFile -> "Mes fichiers"
         is LibrarySource.History -> "Écouté"
         is LibrarySource.Saved -> s.title
     }
@@ -133,6 +137,7 @@ object LibraryMix {
             is LibrarySource.Playlist -> 2.0
             is LibrarySource.Saved -> 2.0
             LibrarySource.Download -> 1.5
+            LibrarySource.LocalFile -> 1.5
             is LibrarySource.History -> 0.0
         }
     }.coerceAtLeast(0.5)

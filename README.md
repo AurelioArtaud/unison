@@ -63,6 +63,15 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - A Downloads screen shows progress, lets you pause, resume and delete, and tells you how much space is used. An option restricts downloads to Wi-Fi.
 - Offline, the queue skips tracks that are not downloaded and jumps to the next available one.
 
+### 📱 Your own files
+- **The music already on your phone** (Settings > Fichiers du téléphone, or Library > Mes fichiers): tick the folders that hold your music (MP3, M4A, FLAC, OGG, WAV…). A folder includes its subfolders, and you can untick one subfolder inside a ticked folder. Asks for the "Music and audio" permission.
+- The files are played where they are, nothing is copied. Files added to those folders later show up on their own, and deleted ones disappear.
+- Title, artist, album and cover are read from the file's tags; without tags, an "Artist - Title" file name does the job.
+- **Missing info filled in from YouTube Music** (on by default): when a file has no cover, artist or album and the same recording is found (same title, artist and duration), the missing fields are filled in. What the file says is never replaced.
+- They behave like any other track (queue, favourites, playlists, Mix, library search, lyrics) and play with no connection.
+- A track is recognised by the start of its content, so moving or renaming a file keeps it in your favourites and playlists.
+- In a shared session, the audio files are not sent to the others: everyone plays the matching track from YouTube Music. If there is none, only the phone that has the file can play it.
+
 ### 🎁 Wrapped
 - **A Wrapped every month**, ready on the 1st of the next month, and **a full-year Wrapped in early January**. The current month and year are available as a preview. A banner on the home screen announces a new one.
 - Told as full-screen **stories** (tap to move, hold to pause, they advance on their own): minutes listened, top artist, top artists and tracks, your hours and favourite weekday, new artists discovered, your best month (year only) and your listener profile, with animated backgrounds, count-ups, staggered reveals, spinning rings, growing charts and confetti ("Reduce animations" turns them off).

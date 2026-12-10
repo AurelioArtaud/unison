@@ -2,6 +2,7 @@ package fr.lulu.unison.ui.screens
 
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.LibrarySearch
+import fr.lulu.unison.library.LocalTrackId
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ fun GeneratedCover(icon: Int, colors: List<Color>, size: Dp, modifier: Modifier 
 val FavoritesColors = listOf(Color(0xFF7A4DFF), Color(0xFF2A1B5E))
 val HistoryColors = listOf(Color(0xFF1FA39A), Color(0xFF0E3B46))
 val PlaylistColors = listOf(Color(0xFF4A4F6A), Color(0xFF1B1D2A))
+val LocalFilesColors = listOf(Color(0xFFD9822B), Color(0xFF4A2408))
 
 @Composable
 fun LibraryScreen(vm: AppViewModel) {
@@ -75,6 +77,7 @@ fun LibraryScreen(vm: AppViewModel) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val downloads by vm.downloadRows.collectAsStateWithLifecycle()
     val artists by vm.subscribed.collectAsStateWithLifecycle()
+    val localTracks by vm.localTracks.collectAsStateWithLifecycle()
     val mixing by vm.mixing.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
 
@@ -96,6 +99,11 @@ fun LibraryScreen(vm: AppViewModel) {
                 plural(downloaded, "titre") + if (pending > 0) " · $pending en cours" else "",
                 onClick = nav.downloads,
             ) { GeneratedCover(R.drawable.ic_downloaded_fill, DownloadsColors, 54.dp) }
+            LibraryRow(
+                "Mes fichiers",
+                if (localTracks.isEmpty()) "La musique de ton téléphone" else plural(localTracks.size, "titre"),
+                onClick = nav.localFiles,
+            ) { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 54.dp) }
         }
         item {
             Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,6 +184,8 @@ private fun LocalList(
     onMore: (index: Int, Track) -> Unit,
     /** Lance un blind test sur cette liste ; null quand il n'est pas proposé (invité d'une session, liste sans intérêt). */
     onBlindTest: (() -> Unit)? = null,
+    /** Bouton propre à la liste, sous les boutons de lecture. */
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val nav = LocalNav.current
     val snap by vm.snapshot.collectAsStateWithLifecycle()
@@ -204,6 +214,7 @@ private fun LocalList(
                             GlassButton(null, { vm.addAllToQueue(tracks) }, icon = R.drawable.ic_queue_line, enabled = tracks.isNotEmpty())
                             if (downloadable) DownloadAllButton(tracks, vm)
                         }
+                        extra?.invoke()
                         if (onBlindTest != null) {
                             GlassButton("Blind test", onBlindTest, Modifier.padding(bottom = 20.dp), icon = R.drawable.ic_sparkles_fill, enabled = tracks.size >= 4)
                         }
@@ -240,6 +251,35 @@ fun HistoryScreen(vm: AppViewModel) {
         actions = { if (tracks.isNotEmpty()) IconBtn(R.drawable.ic_delete_line, "Effacer l'historique", { vm.clearHistory() }, tint = Ink.Secondary) },
         onMore = { _, t -> nav.trackMenu(t) },
     )
+}
+
+/** La musique de l'utilisateur : les fichiers audio des dossiers qu'il a choisis sur son téléphone. */
+@Composable
+fun LocalFilesScreen(vm: AppViewModel) {
+    val nav = LocalNav.current
+    val tracks by vm.localTracks.collectAsStateWithLifecycle()
+    val scanning by vm.scanningFiles.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf<Track?>(null) }
+    val none = settings.localFolders.isEmpty()
+    LocalList(
+        "Mes fichiers", { GeneratedCover(R.drawable.ic_phone_line, LocalFilesColors, 180.dp) }, tracks, vm,
+        emptyTitle = if (none) "Ta musique, dans Unison" else if (scanning) "Lecture des dossiers…" else "Aucun titre",
+        emptyDetail = if (none) "Choisis les dossiers de ton téléphone où est ta musique (MP3, M4A, FLAC, OGG…). Elle se lit même sans réseau."
+        else "Aucun fichier audio dans les dossiers choisis.",
+        onMore = { _, t -> menu = t },
+        extra = {
+            GlassButton(
+                if (none) "Choisir les dossiers" else "Dossiers",
+                { nav.settingsPage(SettingsPage.LocalFiles.route) },
+                Modifier.padding(bottom = 20.dp),
+                icon = if (none) R.drawable.ic_add_line else R.drawable.ic_edit_line,
+            )
+        },
+    )
+    menu?.let { track ->
+        TrackMenu(track, vm, onDismiss = { menu = null })
+    }
 }
 
 @Composable
@@ -286,7 +326,7 @@ fun PlaylistScreen(pid: Long, vm: AppViewModel) {
 @Composable
 fun DownloadAllButton(tracks: List<Track>, vm: AppViewModel) {
     val status by vm.downloadStatus.collectAsStateWithLifecycle()
-    val all = tracks.isNotEmpty() && tracks.all { status[it.id]?.done == true }
+    val all = tracks.isNotEmpty() && tracks.all { LocalTrackId.isLocal(it.id) || status[it.id]?.done == true }
     GlassButton(
         null, { vm.download(tracks) },
         icon = if (all) R.drawable.ic_downloaded_fill else R.drawable.ic_download_line,

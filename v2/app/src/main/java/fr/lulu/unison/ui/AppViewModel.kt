@@ -20,6 +20,8 @@ import fr.lulu.unison.library.DownloadRow
 import fr.lulu.unison.library.ArtistRank
 import fr.lulu.unison.library.Discover
 import fr.lulu.unison.library.ForYou
+import fr.lulu.unison.library.LocalMusic
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.library.HomeRank
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
@@ -290,7 +292,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (track == null) { emit(LyricsUi.Idle); return@transformLatest }
             emit(LyricsUi.Loading(track.id))
             // Sans artiste (titre d'une page d'album enregistré avant correction) : on le redemande à YouTube Music.
-            val target = if (fr.lulu.unison.lyrics.LyricsQuery.artist(track).isNotBlank() || !online.value) track
+            val target = if (fr.lulu.unison.lyrics.LyricsQuery.artist(track).isNotBlank() || !online.value || LocalTrackId.isLocal(track.id)) track
             else withTimeoutOrNull(5_000) { runCatching { catalog.track(track.id) }.getOrNull() }
                 ?.artist?.takeIf { it.isNotBlank() }?.let { track.copy(artist = it) } ?: track
             val found = runCatching { graph.lyrics.lyricsFor(target) }.getOrNull()
@@ -478,12 +480,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearWrappedData() = viewModelScope.launch(Dispatchers.IO) { graph.wrapped.clear() }
 
     /** Garde ces titres sur le téléphone pour les écouter sans réseau. */
-    fun download(tracks: List<Track>) {
+    fun download(requested: List<Track>) {
+        val tracks = requested.filterNot { LocalTrackId.isLocal(it.id) }
+        if (tracks.isEmpty()) { toast("Déjà sur ton téléphone"); return }
         val missing = tracks.filter { downloadStatus.value[it.id] == null || downloadStatus.value[it.id]?.state == DownloadState.FAILED }
         if (missing.isEmpty()) { toast(if (tracks.size == 1) "Déjà téléchargé" else "Tout est déjà téléchargé"); return }
         downloads.download(missing)
         toast(if (missing.size == 1) "Téléchargement lancé" else "${missing.size} titres à télécharger")
     }
+
+    // --- Mes fichiers ---
+
+    /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
+    val localTracks: StateFlow<List<Track>> = graph.localMusic.tracks
+
+    /** Vrai pendant la lecture des dossiers. */
+    val scanningFiles: StateFlow<Boolean> = graph.localMusic.scanning
+
+    /** Le droit de lire la musique du téléphone est accordé. */
+    fun localAllowed() = graph.localMusic.allowed()
+
+    /** Les dossiers du téléphone qui contiennent de la musique. */
+    suspend fun audioFolders(): List<fr.lulu.unison.library.AudioFolder> = graph.localMusic.folders()
+
+    fun setLocalFolders(folders: Set<String>) = viewModelScope.launch { graph.prefs.setLocalFolders(LocalMusic.simplify(folders)) }
+    fun setEnrichLocal(on: Boolean) = viewModelScope.launch { graph.prefs.setEnrichLocal(on) }
+    /** Relit les dossiers choisis (après avoir accordé l'autorisation, par exemple). */
+    fun rescanLocal() = graph.rescanLocal()
 
     fun removeDownload(id: String) { downloads.remove(id); toast("Téléchargement supprimé") }
     fun removeDownloads(ids: List<String>) { ids.forEach(downloads::remove); toast("Téléchargements supprimés") }
@@ -620,7 +643,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (q.isBlank()) { emit(null); return@transformLatest }
             delay(120)
             // Les albums enregistrés déjà ouverts (ou passés dans un mix) sont cherchés aussi, sans réseau.
-            val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + savedEntries(fetch = false)
+            val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + localEntries() + savedEntries(fetch = false)
             emit(withContext(Dispatchers.Default) { LibrarySearch.search(q, entries) })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -641,8 +664,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val offline = !online.value
-                val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + savedEntries(fetch = !offline)
-                val ready = if (offline) downloadStatus.value.filterValues { it.done }.keys else null
+                val entries = runCatching { library.entries() }.getOrDefault(emptyList()) + localEntries() + savedEntries(fetch = !offline)
+                val ready = if (offline) downloadStatus.value.filterValues { it.done }.keys + localTracks.value.map { it.id } else null
                 val mix = withContext(Dispatchers.Default) { LibraryMix.build(entries, onlyIds = ready) }
                 when {
                     mix.isEmpty() && offline -> toast("Hors ligne : télécharge des titres pour lancer un mix")
@@ -654,6 +677,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun localEntries() = localTracks.value.map { LibraryEntry(it, LibrarySource.LocalFile) }
 
     /**
      * Titres des albums et playlists YouTube Music enregistrés : demandés au catalogue (quatre à la fois),

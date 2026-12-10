@@ -52,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import fr.lulu.unison.R
 import fr.lulu.unison.source.SourceTrackId
 import fr.lulu.unison.library.DownloadState
+import fr.lulu.unison.library.LocalTrackId
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.ui.components.DownloadBadge
 import fr.lulu.unison.ui.AppViewModel
@@ -108,6 +109,7 @@ fun TrackMenu(
     val downloads by vm.downloadStatus.collectAsStateWithLifecycle()
     val download = downloads[track.id]
     var picking by remember { mutableStateOf(false) }
+    val local = LocalTrackId.isLocal(track.id)
     if (picking) { PlaylistPicker(listOf(track), vm, onDismiss = { picking = false; onDismiss() }); return }
     Sheet(onDismiss) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -130,6 +132,7 @@ fun TrackMenu(
         }
         SheetAction(R.drawable.ic_add_line, "Ajouter à une playlist") { picking = true }
         when {
+            local -> Unit
             download == null || download.state == DownloadState.FAILED ->
                 SheetAction(R.drawable.ic_download_line, "Télécharger") { vm.download(listOf(track)); onDismiss() }
             download.done ->
@@ -140,8 +143,8 @@ fun TrackMenu(
         SheetAction(R.drawable.ic_radio_line, "Lancer la radio de ce titre") { vm.startRadio(track); onDismiss() }
         SheetAction(R.drawable.ic_share_line, "Partager") {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                // Un titre d'une source importée n'a pas de lien public : on partage son nom seulement.
-                .putExtra(Intent.EXTRA_TEXT, if (SourceTrackId.isSource(track.id)) "${track.title} — ${track.artist}" else "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
+                // Un titre d'une source importée ou un fichier n'a pas de lien public : on partage son nom seulement.
+                .putExtra(Intent.EXTRA_TEXT, if (local || SourceTrackId.isSource(track.id)) "${track.title} — ${track.artist}" else "${track.title} — ${track.artist}\nhttps://music.youtube.com/watch?v=${track.id}")
             context.startActivity(Intent.createChooser(send, "Partager le titre"))
             onDismiss()
         }
