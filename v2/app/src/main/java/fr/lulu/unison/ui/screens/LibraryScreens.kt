@@ -177,7 +177,7 @@ private fun LocalList(
     emptyDetail: String,
     actions: @Composable () -> Unit = {},
     downloadable: Boolean = false,
-    /** Retirer les titres choisis (par position) : playlist de l'utilisateur seulement. */
+    /** Retirer les titres choisis (par position) : playlist de l'utilisateur ou « Mes fichiers » ; null quand la liste ne se modifie pas. */
     onRemoveSelected: ((List<Int>) -> Unit)? = null,
     /** D'où vient la liste, retenu pour l'accueil ; null pour l'historique. */
     from: PlayContext? = null,
