@@ -73,6 +73,34 @@ class LocalMusicTest {
         assertTrue(m.tracks.value.isEmpty())
     }
 
+    @Test fun aRemovedTrackLeavesTheListButTheFileStillPlays() = runBlocking<Unit> {
+        put("Music/a.mp3", "a")
+        put("Music/b.mp3", "b")
+        val m = music()
+        m.scan(setOf("Music/"))
+        val a = m.tracks.value.first { it.title == "Titre a" }
+        m.hide(listOf(a.id))
+        assertEquals(listOf("Titre b"), m.tracks.value.map { it.title })
+        assertEquals(1, m.hiddenCount.value)
+        // Une playlist qui le contient peut toujours le lire.
+        assertTrue(m.uri(a.id) != null)
+    }
+
+    @Test fun aRemovedTrackStaysRemovedAfterARescanAndARestart_untilRestored() = runBlocking<Unit> {
+        put("Music/a.mp3", "a")
+        val first = music()
+        first.scan(setOf("Music/"))
+        first.hide(listOf(first.tracks.value.single().id))
+        first.scan(setOf("Music/"))
+        assertTrue(first.tracks.value.isEmpty())
+        val reopened = music()
+        assertTrue(reopened.tracks.value.isEmpty())
+        assertEquals(1, reopened.hiddenCount.value)
+        reopened.restoreHidden()
+        assertEquals(listOf("Titre a"), reopened.tracks.value.map { it.title })
+        assertEquals(0, reopened.hiddenCount.value)
+    }
+
     @Test fun theNewestComeFirst() = runBlocking<Unit> {
         put("Music/old.mp3", "old", modified = 10)
         put("Music/new.mp3", "new", modified = 20)

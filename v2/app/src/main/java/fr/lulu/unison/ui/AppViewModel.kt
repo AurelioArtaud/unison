@@ -494,6 +494,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
     val localTracks: StateFlow<List<Track>> = graph.localMusic.tracks
 
+    /** Nombre de titres retirés de « Mes fichiers ». */
+    val hiddenLocalCount: StateFlow<Int> = graph.localMusic.hiddenCount
+
+    /** Retire des titres de « Mes fichiers » ; les fichiers restent sur le téléphone. */
+    fun hideLocal(ids: List<String>) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
+        withContext(Dispatchers.IO) { runCatching { graph.localMusic.hide(ids) } }
+            .onSuccess { toast(if (ids.size == 1) "Retiré de Mes fichiers (le fichier est conservé)" else "${ids.size} titres retirés (les fichiers sont conservés)") }
+            .onFailure { toast("Impossible de retirer") }
+    }
+
+    fun restoreHiddenLocal() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { runCatching { graph.localMusic.restoreHidden() } }
+            .onSuccess { toast("Titres réaffichés") }
+            .onFailure { toast("Impossible de réafficher") }
+    }
+
     /** Vrai pendant la lecture des dossiers. */
     val scanningFiles: StateFlow<Boolean> = graph.localMusic.scanning
 
