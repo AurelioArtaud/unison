@@ -11,6 +11,7 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
 - Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
 - **Discord Rich Presence** : active-la dans Paramètres > Discord (Discord doit être ouvert).
+- **JioSaavn** intégré : recherche directe, et au choix (Paramètres > Source de lecture) lecture des titres depuis JioSaavn quand il les a, avec repli sur YouTube Music.
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.

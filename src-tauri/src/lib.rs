@@ -72,6 +72,7 @@ pub fn run() {
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
+            ctl.set_saavn(s.prefer_saavn, s.data_saver);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
             build_tray(app.handle(), ctl.clone())?;
             app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
@@ -134,6 +135,7 @@ pub fn run() {
             commands::add_source,
             commands::remove_source,
             commands::search_source,
+            commands::set_prefer_saavn,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
