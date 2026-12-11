@@ -18,3 +18,7 @@ url = "2"
 base64 = "0.22"
 des = "0.8"
 unicode-normalization = "0.1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net"] }
