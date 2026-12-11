@@ -130,11 +130,16 @@ impl Saavn {
         if r.content_length().is_some_and(|l| l > MAX_BYTES as u64) {
             return Err("Réponse trop volumineuse".into());
         }
-        let b = r.bytes().await.map_err(|e| e.to_string())?;
-        if b.len() > MAX_BYTES {
-            return Err("Réponse trop volumineuse".into());
+        // Lu morceau par morceau : une réponse sans Content-Length ne peut pas dépasser la limite en mémoire.
+        let mut r = r;
+        let mut b = Vec::new();
+        while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
+            if b.len() + chunk.len() > MAX_BYTES {
+                return Err("Réponse trop volumineuse".into());
+            }
+            b.extend_from_slice(&chunk);
         }
-        String::from_utf8(b.to_vec()).map_err(|_| "Réponse illisible".into())
+        String::from_utf8(b).map_err(|_| "Réponse illisible".into())
     }
 
     fn remember(&self, token: &str, encrypted: &str) {

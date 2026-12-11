@@ -85,3 +85,15 @@ async fn live_search_and_stream() {
     }
     panic!("aucun flux lisible");
 }
+
+#[test]
+fn keeps_titles_that_start_with_or_contain_avec() {
+    use unison_net::matcher::base_title;
+    assert_eq!(base_title("Avec le temps"), "Avec le temps");
+    assert_eq!(base_title("Dis-moi avec qui"), "Dis-moi avec qui");
+    assert_eq!(base_title("Ma chanson - avec Jul"), "Ma chanson");
+    assert_eq!(base_title("Song feat. Someone"), "Song");
+    assert_eq!(base_title("Song (feat. Someone)"), "Song");
+    assert_eq!(base_title("Feat of Strength"), "Feat of Strength");
+    assert!(unison_net::matcher::score(&t("Avec le temps", "Léo Ferré", 160), &t("Avec le temps", "Léo Ferré", 161)).is_some());
+}

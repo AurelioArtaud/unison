@@ -60,6 +60,21 @@ impl SaavnPrefs {
     }
 }
 
+/// Le même titre sur YouTube Music, d'après son nom, son artiste et sa durée : le secours d'une source en échec,
+/// pour la lecture comme pour les téléchargements.
+pub async fn youtube_match(yt: &InnerTube, t: &Track) -> Result<String, String> {
+    let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
+    let hits = yt.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs).await.map_err(|e| e.to_string())?;
+    hits.into_iter()
+        .filter_map(|i| if let unison_net::parser::YtItem::Song(x) = i { Some(x) } else { None })
+        .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000)
+        .map(|x| (unison_core::csv_import::score(&en, &x.title, &x.artist), x))
+        .filter(|(sc, _)| *sc >= 60)
+        .max_by_key(|(sc, _)| *sc)
+        .map(|(_, x)| x.id)
+        .ok_or_else(|| "Titre introuvable sur YouTube Music".to_string())
+}
+
 pub struct State {
     pub snap: SessionSnapshot,
     pub role: Role,
@@ -145,17 +160,7 @@ impl Controller {
                 }
                 // Source absente ou en échec : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
                 let t = meta2.lock().unwrap().get(&id).cloned().ok_or("Source indisponible")?;
-                let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
-                let hits = h2.block_on(yt2.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs)).map_err(|e| e.to_string())?;
-                let best = hits
-                    .into_iter()
-                    .filter_map(|i| if let unison_net::parser::YtItem::Song(x) = i { Some(x) } else { None })
-                    .filter(|x| t.duration_ms <= 0 || x.duration_ms <= 0 || (x.duration_ms - t.duration_ms).abs() <= 8_000)
-                    .map(|x| (unison_core::csv_import::score(&en, &x.title, &x.artist), x))
-                    .filter(|(sc, _)| *sc >= 60)
-                    .max_by_key(|(sc, _)| *sc)
-                    .ok_or("Titre introuvable sur YouTube Music")?;
-                id = best.1.id;
+                id = h2.block_on(youtube_match(&yt2, &t))?;
                 if let Some(file) = downloaded(&id) {
                     return Ok(file);
                 }

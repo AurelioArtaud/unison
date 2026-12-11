@@ -9,7 +9,10 @@ use unison_core::model::Track;
 const UNKNOWN_GAP_MS: i64 = 3_000;
 
 static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[(\[{][^)\]}]*[)\]}]").unwrap());
-static FEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(feat\.?|ft\.?|featuring|avec)\s.*$").unwrap());
+// « feat. X » jamais en tête de titre ; « avec X » seulement après un tiret ou une virgule,
+// sinon « Avec le temps » serait vidé et « Dis-moi avec qui » tronqué.
+static FEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s(feat\.?|ft\.?|featuring)\s.*$").unwrap());
+static FEAT_FR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s[-–,]\s*avec\s.*$").unwrap());
 static ARTIST_SEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(,|&|;|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\band\b|\bet\b)\s*").unwrap());
 static NON_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}]+").unwrap());
 
@@ -22,6 +25,7 @@ pub fn normalize(s: &str) -> String {
 pub fn base_title(title: &str) -> String {
     let t = BRACKETS.replace_all(title, " ");
     let t = FEAT.replace_all(&t, " ");
+    let t = FEAT_FR.replace_all(&t, " ");
     let head = t.split(" - ").next().unwrap_or("");
     let kept = if head.trim().is_empty() { &t } else { head };
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
