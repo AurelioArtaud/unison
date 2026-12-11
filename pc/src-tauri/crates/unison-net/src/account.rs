@@ -50,6 +50,11 @@ impl Account {
         Self { path, base: base.into(), key: key.into(), http, session: Mutex::new(session) }
     }
 
+    /// L'identifiant du compte connecté, ou None.
+    pub async fn user_id(&self) -> Option<String> {
+        self.session.lock().await.as_ref().map(|s| s.user_id.clone())
+    }
+
     /// L'adresse du compte connecté, ou None.
     pub async fn email(&self) -> Option<String> {
         self.session.lock().await.as_ref().map(|s| s.email.clone())

@@ -94,6 +94,22 @@ pub struct Download {
     pub added_at: i64,
 }
 
+/// Une écoute datée, pour la synchro entre appareils. `device` vide : faite sur cet ordinateur, et son rang est
+/// alors son numéro de ligne.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayEvent {
+    pub device: String,
+    pub seq: i64,
+    pub track: Track,
+    pub played_at: i64,
+}
+
+const EVENT_SCHEMA: &str = "
+CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, device TEXT NOT NULL DEFAULT '', seq INTEGER, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
+CREATE UNIQUE INDEX index_play_event_device_seq ON play_event (device, seq);
+INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM history ORDER BY playedAt;
+";
+
 pub struct Library {
     db: Mutex<Connection>,
 }
@@ -129,6 +145,11 @@ impl Library {
     fn init(c: Connection) -> Result<Self> {
         c.pragma_update(None, "journal_mode", "WAL").ok();
         c.execute_batch(SCHEMA)?;
+        // Le journal des écoutes démarre avec ce que l'historique connaît déjà.
+        let has_events: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'play_event'", [], |r| r.get(0))?;
+        if has_events == 0 {
+            c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}COMMIT;"))?;
+        }
         Ok(Self { db: Mutex::new(c) })
     }
 
@@ -200,6 +221,10 @@ impl Library {
                     params![n.ctx.key, n.ctx.kind, n.ctx.title, n.ctx.subtitle, n.ctx.thumbnail, n.last_at, n.heat, n.heat_at],
                 )?;
             }
+            c.execute(
+                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
+                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
+            )?;
             c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
             c.execute("DELETE FROM play_context WHERE key NOT IN (SELECT key FROM play_context ORDER BY lastAt DESC LIMIT 60)", [])?;
             Ok(())
@@ -251,6 +276,119 @@ impl Library {
             c.execute("DELETE FROM play_context", [])?;
             Ok(())
         })
+    }
+
+    // ---- synchro entre appareils ----
+
+    /// Les écoutes faites sur cet ordinateur au-delà du rang `after`.
+    pub fn local_events_after(&self, after: i64, limit: i64) -> Result<Vec<PlayEvent>> {
+        self.with(|c| {
+            c.prepare("SELECT id, trackId, title, artist, album, cover, durationMs, playedAt FROM play_event WHERE device = '' AND id > ? ORDER BY id LIMIT ?")?
+                .query_map([after, limit], |r| {
+                    Ok(PlayEvent {
+                        device: String::new(),
+                        seq: r.get(0)?,
+                        track: Track { id: r.get(1)?, title: r.get(2)?, artist: r.get(3)?, album: r.get(4)?, cover: r.get(5)?, duration_ms: r.get(6)?, explicit: false },
+                        played_at: r.get(7)?,
+                    })
+                })?
+                .collect()
+        })
+    }
+
+    /// Range une écoute faite sur un autre appareil ; si elle est nouvelle, elle compte dans l'historique sans
+    /// toucher au contexte d'écoute, propre à cet ordinateur. Renvoie vrai si elle était inconnue.
+    pub fn merge_event(&self, e: &PlayEvent) -> Result<bool> {
+        let t = &e.track;
+        let at = e.played_at;
+        self.with(|c| {
+            let added = c.execute(
+                "INSERT OR IGNORE INTO play_event (device, seq, trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?,?,?)",
+                params![e.device, e.seq, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, at],
+            )?;
+            if added == 0 {
+                return Ok(false);
+            }
+            let old: Option<(i64, i64, f64, i64)> = c
+                .query_row("SELECT playedAt, plays, heat, heatAt FROM history WHERE trackId = ?", [&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .optional()?;
+            match old {
+                None => {
+                    c.execute(
+                        "INSERT INTO history VALUES (?,?,?,?,?,?,?,?,1,1.0,?,NULL)",
+                        params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, at, at],
+                    )?;
+                }
+                Some((played_at, plays, heat, heat_at)) => {
+                    let heat = if at >= heat_at { frecency::bump(heat, heat_at, at) } else { heat };
+                    c.execute(
+                        "UPDATE history SET playedAt = ?, plays = ?, heat = ?, heatAt = ? WHERE trackId = ?",
+                        params![played_at.max(at), plays + 1, heat, heat_at.max(at), t.id],
+                    )?;
+                }
+            }
+            c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
+            Ok(true)
+        })
+    }
+
+    /// Les favoris avec leur date d'ajout.
+    pub fn favorite_rows(&self) -> Result<Vec<(Track, i64)>> {
+        self.with(|c| {
+            c.prepare(&format!("SELECT {TRACK_COLS}, addedAt FROM favorite"))?
+                .query_map([], |r| Ok((track_of(r, 0)?, r.get(7)?)))?
+                .collect()
+        })
+    }
+
+    pub fn put_favorite(&self, t: &Track, added_at: i64) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO favorite VALUES (?,?,?,?,?,?,?,?)",
+                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64, added_at],
+            )
+            .map(|_| ())
+        })
+    }
+
+    pub fn remove_favorite(&self, id: &str) -> Result<()> {
+        self.with(|c| c.execute("DELETE FROM favorite WHERE trackId = ?", [id]).map(|_| ()))
+    }
+
+    /// Toutes les playlists : identifiant, nom, date de création et titres dans l'ordre.
+    pub fn playlist_rows(&self) -> Result<Vec<(i64, String, i64, Vec<Track>)>> {
+        let heads: Vec<(i64, String, i64)> = self.with(|c| {
+            c.prepare("SELECT pid, name, createdAt FROM playlist")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+        })?;
+        heads
+            .into_iter()
+            .map(|(pid, name, at)| Ok((pid, name, at, self.playlist_tracks(pid)?.into_iter().map(|p| p.track).collect())))
+            .collect()
+    }
+
+    /// Écrit une playlist reçue d'un autre appareil : la remplace si `pid` est donné, sinon la crée.
+    pub fn write_playlist(&self, pid: Option<i64>, name: &str, created_at: i64, tracks: &[Track]) -> Result<i64> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        let pid = match pid {
+            Some(pid) => {
+                tx.execute("UPDATE playlist SET name = ? WHERE pid = ?", params![name, pid])?;
+                tx.execute("DELETE FROM playlist_track WHERE pid = ?", [pid])?;
+                pid
+            }
+            None => {
+                tx.execute("INSERT INTO playlist (name, createdAt) VALUES (?, ?)", params![name, created_at])?;
+                tx.last_insert_rowid()
+            }
+        };
+        for (i, t) in tracks.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO playlist_track (pid, position, trackId, title, artist, album, cover, durationMs, explicit) VALUES (?,?,?,?,?,?,?,?,?)",
+                params![pid, i as i64 + 1, t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, t.explicit as i64],
+            )?;
+        }
+        tx.commit()?;
+        Ok(pid)
     }
 
     // ---- playlists ----

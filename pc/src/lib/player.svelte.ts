@@ -49,6 +49,7 @@ class PlayerStore {
     if (this.started) return;
     this.started = true;
     await listen<UiEvent>("unison", (e) => this.onEvent(e.payload));
+    await listen("library-synced", () => this.refreshFavorites());
     this.apply(await api.snapshot());
     const s = await api.getSettings();
     this.volume = s.volume;

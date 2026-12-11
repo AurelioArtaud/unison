@@ -9,14 +9,24 @@
   let message = $state("");
   const ready = $derived(!busy && email.includes("@") && password.length >= 6);
 
+  let syncing = $state(false);
+  let syncMessage = $state("");
+
   onMount(async () => { connected = await api.accountEmail(); });
+
+  async function sync() {
+    syncing = true; syncMessage = "";
+    try { await api.syncNow(); syncMessage = "Bibliothèque à jour"; }
+    catch (e) { syncMessage = String(e); }
+    syncing = false;
+  }
 
   async function submit(create: boolean) {
     if (!ready) return;
     busy = true; message = "";
     try {
       const signedIn = create ? await api.accountSignUp(email, password) : await api.accountSignIn(email, password);
-      if (signedIn) { password = ""; connected = await api.accountEmail(); }
+      if (signedIn) { password = ""; connected = await api.accountEmail(); sync(); }
       else message = "Regarde tes e-mails : clique sur le lien reçu, puis reviens te connecter.";
     } catch (e) { message = String(e); }
     busy = false;
@@ -29,7 +39,12 @@
   <h2>Compte Unison</h2>
   {#if connected}
     <p class="muted">Connecté avec <b>{connected}</b></p>
-    <button class="btn ghost" onclick={signOut}>Se déconnecter</button>
+    <p class="muted">Ton historique, tes favoris et tes playlists se synchronisent avec tes autres appareils.</p>
+    {#if syncMessage}<p class="muted">{syncMessage}</p>{/if}
+    <div class="actions">
+      <button class="btn primary" onclick={sync} disabled={syncing}>{syncing ? "Synchronisation…" : "Synchroniser maintenant"}</button>
+      <button class="btn ghost" onclick={signOut}>Se déconnecter</button>
+    </div>
   {:else}
     <p class="muted">Le même compte que sur le téléphone, pour retrouver ta bibliothèque d'un appareil à l'autre.</p>
     <form onsubmit={(e) => { e.preventDefault(); submit(false); }}>

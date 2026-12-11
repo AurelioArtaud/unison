@@ -5402,6 +5402,7 @@ dependencies = [
  "unison-library",
  "unison-net",
  "unison-session",
+ "unison-sync",
 ]
 
 [[package]]
@@ -5432,6 +5433,20 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "unison-audio",
+ "unison-core",
+ "unison-library",
+ "unison-net",
+]
+
+[[package]]
+name = "unison-sync"
+version = "0.1.0"
+dependencies = [
+ "rand 0.9.5",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
  "unison-core",
  "unison-library",
  "unison-net",

@@ -121,6 +121,16 @@ pub async fn account_sign_up(s: State<'_, AppState>, email: String, password: St
     Ok(s.account.sign_up(&email, &password).await? == Outcome::SignedIn)
 }
 
+/// Synchronise tout de suite et dit ce qui a changé sur cet ordinateur.
+#[tauri::command]
+pub async fn sync_now(app: tauri::AppHandle, s: State<'_, AppState>) -> R<unison_sync::Report> {
+    let report = s.sync.run().await?;
+    if report.changed() {
+        let _ = tauri::Emitter::emit(&app, "library-synced", report.clone());
+    }
+    Ok(report)
+}
+
 #[tauri::command]
 pub async fn account_sign_out(s: State<'_, AppState>) -> R<()> {
     s.account.sign_out().await;

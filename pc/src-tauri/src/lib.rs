@@ -16,7 +16,8 @@ use unison_session::{Config, Controller, UiEvent};
 
 pub struct AppState {
     pub ctl: Controller,
-    pub account: unison_net::account::Account,
+    pub account: Arc<unison_net::account::Account>,
+    pub sync: Arc<unison_sync::Syncer>,
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
@@ -75,8 +76,10 @@ pub fn run() {
             ctl.set_bass(s.bass);
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
             build_tray(app.handle(), ctl.clone())?;
-            let account = unison_net::account::Account::new(data_dir.join("account.json"));
-            app.manage(AppState { account, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            let account = Arc::new(unison_net::account::Account::new(data_dir.join("account.json")));
+            let sync = Arc::new(unison_sync::Syncer::new(account.clone(), lib.clone(), data_dir.join("sync.json"), s.device_id.clone()));
+            start_sync(app.handle().clone(), sync.clone());
+            app.manage(AppState { account, sync, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -109,6 +112,7 @@ pub fn run() {
             commands::account_sign_in,
             commands::account_sign_up,
             commands::account_sign_out,
+            commands::sync_now,
             commands::set_name,
             commands::favorites,
             commands::favorite_ids,
@@ -152,6 +156,22 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Synchronise la bibliothèque avec le compte au lancement, puis toutes les minutes (sans effet hors connexion).
+fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match sync.run().await {
+                Ok(report) if report.changed() => {
+                    let _ = app.emit("library-synced", report);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("synchro : {e}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
 }
 
 fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
