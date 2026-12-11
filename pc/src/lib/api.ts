@@ -29,6 +29,8 @@ export const accountEmail = () => invoke<string | null>("account_email");
 export const accountSignIn = (email: string, password: string) => invoke<boolean>("account_sign_in", { email, password });
 export const accountSignUp = (email: string, password: string) => invoke<boolean>("account_sign_up", { email, password });
 export const accountSignOut = () => invoke<void>("account_sign_out");
+export interface SyncReport { plays: number; favorites: number; playlists: number }
+export const syncNow = () => invoke<SyncReport>("sync_now");
 export const accountDelete = () => invoke<void>("account_delete");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 

@@ -41,6 +41,8 @@ import fr.lulu.unison.source.SourceResolver
 import fr.lulu.unison.source.YouTubeSource
 import fr.lulu.unison.ui.kawarp.KawarpBlur
 import fr.lulu.unison.account.Account
+import fr.lulu.unison.account.DeviceSyncStore
+import fr.lulu.unison.account.LibrarySync
 import fr.lulu.unison.sync.PcSync
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.wrapped.WrappedLog
@@ -55,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
@@ -129,6 +132,8 @@ class AppGraph(private val app: Application) {
     /** Chaque écoute, datée : la matière des Wrapped (mensuels et annuel). */
     val wrapped = WrappedLog(app, prefs.deviceId)
     /** Synchro des écoutes avec l'application Unison d'un ordinateur, sur le réseau local. */
+    /** Historique, favoris et playlists synchronisés avec le compte. */
+    val librarySync = LibrarySync(File(app.noBackupFilesDir, "account-sync.json"), account, DeviceSyncStore(library, wrapped), http, prefs.deviceId)
     val pcSync = PcSync(scope, File(app.noBackupFilesDir, "pc-sync.json"), library, wrapped, prefs.deviceId) { prefs.current().name }
     /** D'où vient la file en cours (playlist, album…), pour l'historique et l'accueil. */
     val nowPlaying = NowPlayingContext(File(app.noBackupFilesDir, "now-playing.json"))
@@ -157,6 +162,22 @@ class AppGraph(private val app: Application) {
         playback.start()
         startLocalMusic()
         autoQueue.start()
+        // Compte : un favori, une playlist ou une écoute part quelques secondes après, sans attendre la prochaine synchro.
+        scope.launch {
+            combine(library.favoriteIds, library.playlists, wrapped.firstPlay) { _, _, _ -> }
+                .drop(1)
+                .debounce(SYNC_AFTER_CHANGE_MS)
+                .collect { librarySync.run() }
+        }
+        // Compte : synchro dès la connexion, puis régulièrement tant que l'app tourne.
+        scope.launch {
+            account.session.map { it?.userId }.distinctUntilChanged().collectLatest { user ->
+                while (user != null) {
+                    librarySync.run()
+                    delay(SYNC_EVERY_MS)
+                }
+            }
+        }
         // Historique : chaque titre réellement lancé sur ce téléphone. Un titre sauté aussitôt (illisible), ou
         // jamais chargé (hors ligne et pas téléchargé), n'y entre pas.
         scope.launch {
@@ -227,6 +248,8 @@ class AppGraph(private val app: Application) {
     private companion object {
         const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
+        private const val SYNC_AFTER_CHANGE_MS = 2_000L
+        private const val SYNC_EVERY_MS = 5 * 60_000L
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L
         /** Temps passé sur un titre avant qu'il compte pour le Wrapped (la moitié d'un titre court). */

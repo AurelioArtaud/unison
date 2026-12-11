@@ -71,8 +71,23 @@ fun UnisonAccountPanel(vm: AppViewModel) {
         val s = session
         if (s != null) {
             Text(s.email, style = Type.Row, color = Ink.Primary)
-            Text("Connecté", style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp))
+            val sync by vm.librarySync.ui.collectAsStateWithLifecycle()
+            Text(
+                when {
+                    sync.busy -> "Synchronisation…"
+                    sync.error != null -> sync.error!!
+                    sync.lastAt == 0L -> "Connecté"
+                    else -> "Bibliothèque à jour"
+                },
+                style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                "Ton historique, tes favoris et tes playlists se synchronisent avec tes autres appareils.",
+                style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 8.dp),
+            )
             Spacer(Modifier.height(14.dp))
+            PrimaryButton("Synchroniser maintenant", { scope.launch { vm.librarySync.run() } }, Modifier.fillMaxWidth(), enabled = !sync.busy)
+            Spacer(Modifier.height(10.dp))
             GlassButton("Se déconnecter", { scope.launch { vm.account.signOut() } }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             if (!confirmDelete) {
