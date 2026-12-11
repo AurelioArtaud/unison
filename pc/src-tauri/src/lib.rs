@@ -1,10 +1,12 @@
 mod commands;
 mod discord;
 mod downloads;
+mod local;
 #[cfg(target_os = "linux")]
 mod mpris;
 mod palette;
 mod settings;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -20,6 +22,7 @@ pub struct AppState {
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
     pub downloads: downloads::Manager,
+    pub local: Arc<unison_library::local::LocalMusic>,
     pub presence: Arc<discord::Presence>,
     pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
     pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
@@ -29,6 +32,7 @@ pub struct AppState {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let cfg_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
@@ -72,9 +76,15 @@ pub fn run() {
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
+            ctl.set_saavn(s.prefer_saavn, s.data_saver);
+            let local = Arc::new(unison_library::local::LocalMusic::open(data_dir.join("local.json"), data_dir.join("covers")));
+            let files = local.clone();
+            ctl.set_local_files(Arc::new(move |id| files.path_of(id)));
+            let files = local.clone();
+            std::thread::spawn(move || files.scan());
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
             build_tray(app.handle(), ctl.clone())?;
-            app.manage(AppState { ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            app.manage(AppState { ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -87,6 +97,20 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            local::local_view,
+            local::local_scan,
+            local::local_add_folder,
+            local::local_remove_folder,
+            local::local_exclude_folder,
+            local::local_include_folder,
+            local::local_hide,
+            local::local_restore,
+            commands::wrapped_events,
+            commands::blind_start,
+            commands::blind_clip,
+            commands::blind_end,
+            update::check_update,
+            update::install_update,
             commands::search,
             commands::suggestions,
             commands::home,
@@ -102,6 +126,9 @@ pub fn run() {
             commands::play_tracks,
             commands::set_volume,
             commands::set_bass,
+            commands::sleep_timer,
+            commands::set_sleep_timer,
+            commands::cancel_sleep_timer,
             commands::get_settings,
             commands::set_name,
             commands::favorites,
@@ -134,6 +161,7 @@ pub fn run() {
             commands::add_source,
             commands::remove_source,
             commands::search_source,
+            commands::set_prefer_saavn,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
