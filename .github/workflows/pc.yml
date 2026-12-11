@@ -1,17 +1,20 @@
-name: CI
+name: PC
 on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: pc
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 10 }
+        with: { version: 10, package_json_file: pc/package.json }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: pc/pnpm-lock.yaml }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
+        with: { workspaces: pc/src-tauri }
       - name: Dépendances système
         run: |
           sudo apt-get update
@@ -20,4 +23,4 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       - run: cargo test --workspace
-        working-directory: src-tauri
+        working-directory: pc/src-tauri
