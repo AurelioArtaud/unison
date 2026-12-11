@@ -86,7 +86,10 @@ private fun RemotePanel(vm: AppViewModel, device: Remote.Device, modifier: Modif
                 )
                 GlassButton(null, { vm.remoteSend(device.id, Remote.Action.Next) }, icon = R.drawable.ic_next_fill)
                 Spacer(Modifier.weight(1f))
-                PrimaryButton("Écouter ici", { vm.listenHere(device) })
+                // A file on the other device's storage cannot be played here; it can still be controlled.
+                if (device.track?.id?.let(fr.lulu.unison.library.LocalTrackId::isLocal) != true) {
+                    PrimaryButton("Écouter ici", { vm.listenHere(device) })
+                }
             }
         }
     }

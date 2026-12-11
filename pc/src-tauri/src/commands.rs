@@ -170,6 +170,10 @@ pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resum
 
 #[tauri::command]
 pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
+    // A file on the other device's disk cannot be played here.
+    if track.id.starts_with("local:") {
+        return;
+    }
     s.sync.take_over(&device);
     // S'il est joignable en direct, il se met en pause immédiatement.
     s.remote.send(&device, unison_sync::remote::Action::Pause);

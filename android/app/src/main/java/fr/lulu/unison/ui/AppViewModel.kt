@@ -469,7 +469,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Fait venir ici ce que joue [device], et le met en pause là-bas. */
     fun listenHere(device: fr.lulu.unison.account.Remote.Device) = viewModelScope.launch {
-        val track = device.track ?: return@launch
+        val track = device.track?.takeUnless { fr.lulu.unison.library.LocalTrackId.isLocal(it.id) } ?: return@launch
         graph.librarySync.takeOver(device.id)
         graph.remote.send(device.id, fr.lulu.unison.account.Remote.Action.Pause)
         graph.sessions.local.playAt(track, device.positionMs)

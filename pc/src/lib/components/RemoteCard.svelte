@@ -32,7 +32,8 @@
       {#if device.playing}<Pause size={22} fill="currentColor" />{:else}<Play size={22} fill="currentColor" />{/if}
     </button>
     <button class="icon-btn" aria-label="Suivant" onclick={() => send({ action: "next" })}><SkipForward size={20} fill="currentColor" /></button>
-    <button class="btn primary" onclick={listenHere}>Écouter ici</button>
+    <!-- A file on the other device's disk cannot be played here; it can still be controlled. -->
+    {#if !device.track?.id.startsWith("local:")}<button class="btn primary" onclick={listenHere}>Écouter ici</button>{/if}
   </div>
 </div>
 
