@@ -106,6 +106,15 @@ class SourceRepositoryTest {
 }
 
 class TrackMatcherTest {
+    @Test fun titlesWithAvecAreKept() {
+        assertEquals("Avec le temps", fr.lulu.unison.source.TrackMatcher.baseTitle("Avec le temps"))
+        assertEquals("Dis-moi avec qui", fr.lulu.unison.source.TrackMatcher.baseTitle("Dis-moi avec qui"))
+        assertEquals("Ma chanson", fr.lulu.unison.source.TrackMatcher.baseTitle("Ma chanson, avec Jul"))
+        assertEquals("Ma chanson", fr.lulu.unison.source.TrackMatcher.baseTitle("Ma chanson - avec Jul"))
+        assertEquals("Song", fr.lulu.unison.source.TrackMatcher.baseTitle("Song feat. Someone"))
+        assertEquals("Feat of Strength", fr.lulu.unison.source.TrackMatcher.baseTitle("Feat of Strength"))
+    }
+
     private fun c(title: String, artist: String = "Eurythmics", d: Long = 216_000) = fr.lulu.unison.source.TrackMatcher.Candidate(title, artist, d)
     private fun same(a: fr.lulu.unison.source.TrackMatcher.Candidate, b: fr.lulu.unison.source.TrackMatcher.Candidate) =
         fr.lulu.unison.source.TrackMatcher.score(a, b) != null
@@ -479,4 +488,5 @@ class LyricFadeTest {
         assertEquals(0.78f, alpha(2, 5_000), 0.001f)
         assertEquals(0f, alpha(2, 9_300), 0.001f)
     }
+
 }

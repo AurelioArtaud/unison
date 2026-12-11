@@ -92,6 +92,7 @@ fn keeps_titles_that_start_with_or_contain_avec() {
     assert_eq!(base_title("Avec le temps"), "Avec le temps");
     assert_eq!(base_title("Dis-moi avec qui"), "Dis-moi avec qui");
     assert_eq!(base_title("Ma chanson - avec Jul"), "Ma chanson");
+    assert_eq!(base_title("Ma chanson, avec Jul"), "Ma chanson");
     assert_eq!(base_title("Song feat. Someone"), "Song");
     assert_eq!(base_title("Song (feat. Someone)"), "Song");
     assert_eq!(base_title("Feat of Strength"), "Feat of Strength");

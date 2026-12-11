@@ -12,7 +12,7 @@ static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[(\[{][^)\]}]*[
 // « feat. X » jamais en tête de titre ; « avec X » seulement après un tiret ou une virgule,
 // sinon « Avec le temps » serait vidé et « Dis-moi avec qui » tronqué.
 static FEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s(feat\.?|ft\.?|featuring)\s.*$").unwrap());
-static FEAT_FR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s[-–,]\s*avec\s.*$").unwrap());
+static FEAT_FR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(\s[-–]|,)\s*avec\s.*$").unwrap());
 static ARTIST_SEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(,|&|;|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\band\b|\bet\b)\s*").unwrap());
 static NON_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}]+").unwrap());
 
