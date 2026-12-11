@@ -79,6 +79,7 @@ pub fn run() {
             let account = Arc::new(unison_net::account::Account::new(data_dir.join("account.json")));
             let sync = Arc::new(unison_sync::Syncer::new(account.clone(), lib.clone(), data_dir.join("sync.json"), s.device_id.clone()));
             start_sync(app.handle().clone(), sync.clone(), lib.clone());
+            start_playback_share(ctl.clone(), account.clone(), sync.clone());
             app.manage(AppState { account, sync, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
@@ -120,6 +121,8 @@ pub fn run() {
             commands::account_sign_up,
             commands::account_sign_out,
             commands::sync_now,
+            commands::resume_offer,
+            commands::resume_play,
             commands::set_name,
             commands::favorites,
             commands::favorite_ids,
@@ -176,6 +179,35 @@ fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>, lib: Arc<Li
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 if lib.revision() != sent {
                     break;
+                }
+            }
+        }
+    });
+}
+
+/// Dit au compte ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
+fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Account>, sync: Arc<unison_sync::Syncer>) {
+    tauri::async_runtime::spawn(async move {
+        let mut publisher = unison_sync::resume::Publisher::default();
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            if account.user_id().await.is_none() {
+                publisher = Default::default();
+                continue;
+            }
+            let snap = ctl.snapshot();
+            // À plusieurs, c'est l'écoute de la session, pas la sienne.
+            let (Some(item), false) = (snap.anchor.item.as_ref(), snap.shared()) else { continue };
+            let now = unison_sync::resume::Playing {
+                track: item.track.clone(),
+                position_ms: snap.anchor.position_at(ctl.host_now()).max(0),
+                playing: snap.anchor.playing,
+            };
+            let at = unison_core::session_logic::system_now();
+            if publisher.due(&now, at) {
+                match sync.publish_playback(&now, "PC").await {
+                    Ok(()) => publisher.sent(now, at),
+                    Err(e) => eprintln!("reprise de lecture : {e}"),
                 }
             }
         }

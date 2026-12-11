@@ -28,6 +28,9 @@ export const accountSignUp = (email: string, password: string) => invoke<boolean
 export const accountSignOut = () => invoke<void>("account_sign_out");
 export interface SyncReport { plays: number; favorites: number; playlists: number }
 export const syncNow = () => invoke<SyncReport>("sync_now");
+export interface ResumeOffer { track: Track; positionMs: number; deviceName: string; live: boolean; changedAt: number }
+export const resumeOffer = () => invoke<ResumeOffer | null>("resume_offer");
+export const resumePlay = (track: Track, positionMs: number) => invoke<void>("resume_play", { track, positionMs });
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
 export const favorites = () => invoke<Track[]>("favorites");
