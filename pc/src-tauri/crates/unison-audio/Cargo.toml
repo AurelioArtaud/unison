@@ -1,0 +1,15 @@
+[package]
+name = "unison-audio"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+unison-core = { path = "../unison-core" }
+cpal = "0.16"
+symphonia = { version = "0.5", features = ["aac", "isomp4", "mkv", "ogg", "vorbis", "flac", "mp3", "wav", "pcm", "alac"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+thiserror = "2"
+
+[dev-dependencies]
+unison-net = { path = "../unison-net" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

@@ -1,6 +1,6 @@
 .gradle/
 build/
-app/build/
+android/app/build/
 .kotlin/
 .idea/
 *.iml
@@ -14,3 +14,4 @@ keystore.properties
 # Artefacts
 *.apk
 *.aab
+supabase/.temp/

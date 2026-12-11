@@ -1,0 +1,25 @@
+# Maintainer: lulu
+pkgname=unison-linux
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lecteur YouTube Music avec écoute partagée, paroles mot à mot et téléchargements"
+arch=('x86_64')
+url="https://github.com/LuckyTheCookie/unison-linux"
+license=('GPL3')
+depends=('webkit2gtk-4.1' 'gtk3' 'alsa-lib' 'yt-dlp')
+makedepends=('rust' 'cargo' 'nodejs' 'pnpm')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  pnpm install --frozen-lockfile
+  pnpm tauri build --no-bundle
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 src-tauri/target/release/unison-linux "$pkgdir/usr/bin/unison"
+  install -Dm644 packaging/unison.desktop "$pkgdir/usr/share/applications/unison.desktop"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/unison.png"
+}

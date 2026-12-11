@@ -129,10 +129,10 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - **Streams** are resolved by [InnerTubeX](https://github.com/MetrolistGroup/innertubex) just before playback, fetched in bounded ranges, and read from the permanent downloads cache first (`offline/`).
 - **Bass Booster** (`BassBoost`): a Media3 audio processor (low-shelf biquad around 100 Hz, input headroom, limiter), updated live without reloading the track.
 - **Sources** (`source/`): `MusicSource`, `YouTubeSource`, the addon client, `TrackMatcher` and `SourceResolver` (chosen source first, YouTube Music as a fallback); a network guard checks every hop of a source stream.
-- **Library** (`library/`, `artists/`): Room database (schema versioned in `v2/app/schemas/`) for favourites, playlists, history, downloads and followed artists.
+- **Library** (`library/`, `artists/`): Room database (schema versioned in `android/app/schemas/`) for favourites, playlists, history, downloads and followed artists.
 - **Import** (`importer/`): a RFC 4180 CSV parser with columns detected by header name, then a scored YouTube Music search per line.
 
-The app lives in [`v2/`](v2). The first version, which drove the Deezer app, is kept in `app/` for reference.
+The Android app lives in [`android/`](android), the desktop (Linux) app in [`pc/`](pc), and the account backend in `supabase/`.
 
 ---
 
@@ -149,7 +149,7 @@ Download the latest APK from the [**Releases**](../../releases/latest) page, the
 
 ```bash
 git clone https://github.com/LuckyTheCookie/unison.git
-cd unison/v2
+cd unison/android
 ./gradlew assembleDebug        # debug APK (installs next to the release as fr.lulu.unison.dev)
 ./gradlew testDebugUnitTest    # unit tests
 ```
@@ -181,7 +181,7 @@ Without this file the build simply isn't signed with your key.
 
 Kotlin · Jetpack Compose · Media3 ExoPlayer (cache and downloads) · InnerTubeX · Room · Coroutines and Flow · kotlinx.serialization · Ktor/OkHttp · Java-WebSocket · Nearby Connections · CameraX and ML Kit · ZXing · Coil · DataStore
 
-Third-party notices: [`v2/THIRD_PARTY_NOTICES.md`](v2/THIRD_PARTY_NOTICES.md).
+Third-party notices: [`android/THIRD_PARTY_NOTICES.md`](android/THIRD_PARTY_NOTICES.md).
 
 ---
 

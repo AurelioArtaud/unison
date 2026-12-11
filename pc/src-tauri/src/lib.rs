@@ -1,0 +1,221 @@
+mod commands;
+mod discord;
+mod downloads;
+mod local;
+#[cfg(target_os = "linux")]
+mod mpris;
+mod palette;
+mod settings;
+mod update;
+
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
+use unison_audio::Sink;
+use unison_core::model::Member;
+use unison_library::Library;
+use unison_net::lyrics::LyricsRepository;
+use unison_session::{Config, Controller, UiEvent};
+
+pub struct AppState {
+    pub ctl: Controller,
+    pub lib: Arc<Library>,
+    pub lyrics: LyricsRepository,
+    pub settings: Arc<settings::Store>,
+    pub downloads: downloads::Manager,
+    pub local: Arc<unison_library::local::LocalMusic>,
+    pub presence: Arc<discord::Presence>,
+    pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
+    pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let cfg_dir = app.path().app_config_dir()?;
+            let data_dir = app.path().app_data_dir()?;
+            let store = settings::Store::load(cfg_dir.join("settings.json"));
+            let s = store.get();
+            let lib = Arc::new(Library::open(&data_dir.join("library.db")).map_err(|e| e.to_string())?);
+            let handle = app.handle().clone();
+            #[cfg(target_os = "linux")]
+            let mpris: Arc<std::sync::OnceLock<mpris::Mpris>> = Arc::new(std::sync::OnceLock::new());
+            #[cfg(target_os = "linux")]
+            let mpris_ui = mpris.clone();
+            let presence = Arc::new(discord::Presence::new(s.discord_enabled));
+            let presence_ui = presence.clone();
+            let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
+                presence_ui.on_event(&ev);
+                #[cfg(target_os = "linux")]
+                if let Some(m) = mpris_ui.get() {
+                    m.on_event(&ev);
+                }
+                let _ = handle.emit("unison", ev);
+            });
+            let rt = tauri::async_runtime::handle().inner().clone();
+            let store = Arc::new(store);
+            let lookup_store = store.clone();
+            let ctl = Controller::start(
+                Config {
+                    sources: Arc::new(move |id| lookup_store.get().sources.iter().find(|c| c.id == id).map(|c| c.base.clone())),
+                    me: Member { id: s.device_id.clone(), name: s.name.clone(), color: s.color, is_host: true },
+                    yt_dlp: s.yt_dlp.clone(),
+                    downloads_dir: Some(data_dir.join("downloads")),
+                    sink: Sink::Device,
+                },
+                lib.clone(),
+                ui,
+                rt,
+            )?;
+            #[cfg(target_os = "linux")]
+            if let Some(m) = mpris::Mpris::new(ctl.clone()) {
+                let _ = mpris.set(m);
+            }
+            ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
+            ctl.set_volume(s.volume);
+            ctl.set_bass(s.bass);
+            ctl.set_saavn(s.prefer_saavn, s.data_saver);
+            let local = Arc::new(unison_library::local::LocalMusic::open(data_dir.join("local.json"), data_dir.join("covers")));
+            let files = local.clone();
+            ctl.set_local_files(Arc::new(move |id| files.path_of(id)));
+            let files = local.clone();
+            std::thread::spawn(move || files.scan());
+            let lyrics = LyricsRepository::new(ctl.yt.http().clone());
+            build_tray(app.handle(), ctl.clone())?;
+            app.manage(AppState { ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            Ok(())
+        })
+        .on_window_event(|w, ev| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                let keep = w.try_state::<AppState>().map(|s| s.settings.get().tray).unwrap_or(false);
+                if keep {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            local::local_view,
+            local::local_scan,
+            local::local_add_folder,
+            local::local_remove_folder,
+            local::local_exclude_folder,
+            local::local_include_folder,
+            local::local_hide,
+            local::local_restore,
+            commands::wrapped_events,
+            commands::blind_start,
+            commands::blind_clip,
+            commands::blind_end,
+            update::check_update,
+            update::install_update,
+            commands::search,
+            commands::suggestions,
+            commands::home,
+            commands::collection,
+            commands::artist,
+            commands::browse,
+            commands::related,
+            commands::radio,
+            commands::track_info,
+            commands::lyrics,
+            commands::snapshot,
+            commands::dispatch,
+            commands::play_tracks,
+            commands::set_volume,
+            commands::set_bass,
+            commands::sleep_timer,
+            commands::set_sleep_timer,
+            commands::cancel_sleep_timer,
+            commands::get_settings,
+            commands::set_name,
+            commands::favorites,
+            commands::favorite_ids,
+            commands::toggle_favorite,
+            commands::add_favorites,
+            commands::playlists,
+            commands::playlist_tracks,
+            commands::create_playlist,
+            commands::rename_playlist,
+            commands::delete_playlist,
+            commands::add_to_playlist,
+            commands::remove_playlist_track,
+            commands::move_playlist_track,
+            commands::saved,
+            commands::save_item,
+            commands::unsave_item,
+            commands::subscriptions,
+            commands::subscribe,
+            commands::unsubscribe,
+            commands::history,
+            commands::most_played,
+            commands::clear_history,
+            commands::search_library,
+            commands::home_shortcuts,
+            commands::palette,
+            commands::home_personal,
+            commands::set_tray_and_cookies,
+            commands::sources,
+            commands::add_source,
+            commands::remove_source,
+            commands::search_source,
+            commands::set_prefer_saavn,
+            commands::set_discord,
+            commands::import_csv,
+            commands::download_tracks,
+            commands::downloads,
+            commands::delete_download,
+            commands::together_host,
+            commands::together_join,
+            commands::together_leave,
+            commands::together_status,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use unison_core::protocol::Cmd;
+    let show = MenuItemBuilder::with_id("show", "Afficher Unison").build(app)?;
+    let toggle = MenuItemBuilder::with_id("toggle", "Lecture / Pause").build(app)?;
+    let next = MenuItemBuilder::with_id("next", "Suivant").build(app)?;
+    let prev = MenuItemBuilder::with_id("prev", "Précédent").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app)?;
+    let menu = MenuBuilder::new(app).items(&[&show, &toggle, &prev, &next]).separator().item(&quit).build()?;
+    let reveal = |app: &tauri::AppHandle| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    };
+    let mut b = TrayIconBuilder::with_id("unison").tooltip("Unison").menu(&menu).show_menu_on_left_click(false);
+    if let Some(icon) = app.default_window_icon() {
+        b = b.icon(icon.clone());
+    }
+    b.on_menu_event(move |app, ev| match ev.id().as_ref() {
+        "show" => reveal(app),
+        "toggle" => {
+            let playing = ctl.snapshot().anchor.playing;
+            ctl.dispatch(if playing { Cmd::Pause } else { Cmd::Resume });
+        }
+        "next" => ctl.dispatch(Cmd::Skip),
+        "prev" => ctl.dispatch(Cmd::Previous),
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .on_tray_icon_event(|tray, ev| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+            if let Some(w) = tray.app_handle().get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+    })
+    .build(app)?;
+    Ok(())
+}
