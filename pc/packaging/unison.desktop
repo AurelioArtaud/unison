@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Unison
+Comment=Lecteur YouTube Music avec écoute partagée
+Exec=unison
+Icon=unison
+Categories=AudioVideo;Audio;Music;Player;
+Terminal=false
