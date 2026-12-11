@@ -14,6 +14,7 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.
+- **Blind test** en solo sur tes favoris ou une playlist : quatre propositions, plus de points si tu réponds vite. Les titres restent cachés et n'entrent pas dans l'historique.
 
 ## Dépendances
 `yt-dlp` (résolution des flux), `webkit2gtk-4.1`, `alsa-lib`. Garde `yt-dlp` à jour s'il cesse de fonctionner.

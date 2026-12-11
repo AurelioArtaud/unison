@@ -87,6 +87,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::blind_start,
+            commands::blind_clip,
+            commands::blind_end,
             commands::search,
             commands::suggestions,
             commands::home,

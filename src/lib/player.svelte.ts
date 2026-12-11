@@ -107,6 +107,13 @@ class PlayerStore {
       this.paletteFor = t.cover;
       api.palette(t.cover).then((p) => this.paletteFor === t.cover && this.setPalette(p.colors)).catch(() => {});
     }
+    // Blind test : chercher les paroles n'aurait pas de sens.
+    if (t.id.startsWith("blind:")) {
+      this.lyricsFor = t.id;
+      this.lyrics = null;
+      this.lyricsState = "none";
+      return;
+    }
     if (t.id !== this.lyricsFor) {
       this.lyricsFor = t.id;
       this.lyrics = null;

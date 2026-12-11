@@ -294,6 +294,23 @@ pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus
     unison_session::together_status(&s.ctl)
 }
 
+// ---- blind test ----
+
+#[tauri::command]
+pub fn blind_start(s: State<'_, AppState>) -> R<()> {
+    s.ctl.blind_start()
+}
+
+#[tauri::command]
+pub fn blind_clip(s: State<'_, AppState>, track: Track, offset_ms: i64) -> R<String> {
+    s.ctl.blind_clip(track, offset_ms)
+}
+
+#[tauri::command]
+pub fn blind_end(s: State<'_, AppState>) {
+    s.ctl.blind_end();
+}
+
 // ---- téléchargements ----
 
 #[tauri::command]
