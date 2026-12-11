@@ -53,7 +53,7 @@ fun UnisonAccountPanel(vm: AppViewModel) {
             busy = false
             when (result) {
                 AccountResult.SignedIn -> password = ""
-                AccountResult.ConfirmEmail -> message = "Regarde tes e-mails : clique sur le lien reçu, puis reviens te connecter."
+                AccountResult.ConfirmEmail -> message = "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
                 is AccountResult.Failed -> message = result.message
             }
         }

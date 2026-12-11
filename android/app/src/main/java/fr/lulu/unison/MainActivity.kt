@@ -282,6 +282,12 @@ private fun App(vm: AppViewModel, incoming: String?, consumeIncoming: () -> Unit
     LaunchedEffect(incoming) {
         val text = incoming ?: return@LaunchedEffect
         consumeIncoming()
+        // Unison account email confirmation: sign in and show the account page.
+        if (fr.lulu.unison.account.EmailLink.matches(text)) {
+            navController.navigate("settings/unison") { launchSingleTop = true }
+            vm.completeEmailLink(text)
+            return@LaunchedEffect
+        }
         // Le QR code de synchro d'un ordinateur, lu par l'appareil photo du système.
         if (text.startsWith(fr.lulu.unison.sync.PcPairing.SCHEME)) {
             if (fr.lulu.unison.sync.PcPairing.parse(text) != null) pairPc(text) else vm.toast("QR code de synchro illisible")
