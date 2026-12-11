@@ -321,6 +321,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updates.resumeAfterPermission()
         wrappedTick.value++
         graph.pcSync.syncIfDue()
+        // Retour dans l'app : on récupère ce qui s'est passé sur les autres appareils.
+        if (System.currentTimeMillis() - graph.librarySync.ui.value.lastAt > 30_000) viewModelScope.launch { graph.librarySync.run() }
     }
 
     // --- Lecture ---
@@ -431,10 +433,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val pcSync: fr.lulu.unison.sync.PcSync get() = graph.pcSync
     val account: fr.lulu.unison.account.Account get() = graph.account
+    val librarySync: fr.lulu.unison.account.LibrarySync get() = graph.librarySync
 
     /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */
     init {
         viewModelScope.launch { graph.pcSync.ui.map { it.lastAt }.distinctUntilChanged().collect { wrappedTick.value++ } }
+        viewModelScope.launch { graph.librarySync.ui.map { it.lastAt }.distinctUntilChanged().collect { wrappedTick.value++ } }
     }
 
     /** Menu développeur débloqué, et Wrapped ouvrable sans le minimum d'écoutes. */
