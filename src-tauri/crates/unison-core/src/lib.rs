@@ -7,4 +7,5 @@ pub mod lyrics;
 pub mod model;
 pub mod protocol;
 pub mod session_logic;
+pub mod sleep_timer;
 pub mod sync_policy;
