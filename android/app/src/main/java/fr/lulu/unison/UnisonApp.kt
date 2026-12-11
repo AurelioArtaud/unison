@@ -57,6 +57,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
@@ -161,6 +162,13 @@ class AppGraph(private val app: Application) {
         playback.start()
         startLocalMusic()
         autoQueue.start()
+        // Compte : un favori, une playlist ou une écoute part quelques secondes après, sans attendre la prochaine synchro.
+        scope.launch {
+            combine(library.favoriteIds, library.playlists, wrapped.firstPlay) { _, _, _ -> }
+                .drop(1)
+                .debounce(SYNC_AFTER_CHANGE_MS)
+                .collect { librarySync.run() }
+        }
         // Compte : synchro dès la connexion, puis régulièrement tant que l'app tourne.
         scope.launch {
             account.session.map { it?.userId }.distinctUntilChanged().collectLatest { user ->
@@ -240,6 +248,7 @@ class AppGraph(private val app: Application) {
     private companion object {
         const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
+        private const val SYNC_AFTER_CHANGE_MS = 2_000L
         private const val SYNC_EVERY_MS = 5 * 60_000L
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L

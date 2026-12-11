@@ -21,7 +21,7 @@
     rows = r;
     name = info?.name ?? "";
   }
-  $effect(() => { pid; load(); });
+  $effect(() => { pid; player.libraryVersion; load(); });
 
   const tracks = $derived(rows.map((r) => r.track));
   const total = $derived(tracks.reduce((a, t) => a + t.durationMs, 0));

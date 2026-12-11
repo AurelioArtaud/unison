@@ -78,11 +78,18 @@ pub fn run() {
             build_tray(app.handle(), ctl.clone())?;
             let account = Arc::new(unison_net::account::Account::new(data_dir.join("account.json")));
             let sync = Arc::new(unison_sync::Syncer::new(account.clone(), lib.clone(), data_dir.join("sync.json"), s.device_id.clone()));
-            start_sync(app.handle().clone(), sync.clone());
+            start_sync(app.handle().clone(), sync.clone(), lib.clone());
             app.manage(AppState { account, sync, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
+            // Retour sur la fenêtre : on récupère tout de suite ce qui s'est passé sur les autres appareils.
+            if let tauri::WindowEvent::Focused(true) = ev {
+                if let Some(state) = w.try_state::<AppState>() {
+                    let (app, sync) = (w.app_handle().clone(), state.sync.clone());
+                    tauri::async_runtime::spawn(async move { sync_and_notify(&app, &sync).await });
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
                 let keep = w.try_state::<AppState>().map(|s| s.settings.get().tray).unwrap_or(false);
                 if keep {
@@ -158,20 +165,32 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
-/// Synchronise la bibliothèque avec le compte au lancement, puis toutes les minutes (sans effet hors connexion).
-fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>) {
+/// Synchronise la bibliothèque avec le compte au lancement, quelques secondes après chaque changement fait ici, et
+/// sinon toutes les 30 secondes pour recevoir ceux des autres appareils (sans effet hors connexion).
+fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>, lib: Arc<Library>) {
     tauri::async_runtime::spawn(async move {
         loop {
-            match sync.run().await {
-                Ok(report) if report.changed() => {
-                    let _ = app.emit("library-synced", report);
+            let sent = lib.revision();
+            sync_and_notify(&app, &sync).await;
+            for _ in 0..15 {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                if lib.revision() != sent {
+                    break;
                 }
-                Ok(_) => {}
-                Err(e) => eprintln!("synchro : {e}"),
             }
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
+}
+
+/// Une synchro ; l'interface est prévenue si elle a apporté du nouveau.
+async fn sync_and_notify(app: &tauri::AppHandle, sync: &unison_sync::Syncer) {
+    match sync.run().await {
+        Ok(report) if report.changed() => {
+            let _ = app.emit("library-synced", report);
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("synchro : {e}"),
+    }
 }
 
 fn build_tray(app: &tauri::AppHandle, ctl: Controller) -> tauri::Result<()> {

@@ -112,6 +112,8 @@ INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, played
 
 pub struct Library {
     db: Mutex<Connection>,
+    /// Compte les changements faits ici (pas ceux reçus par la synchro) : ils sont à envoyer sans attendre.
+    revision: std::sync::atomic::AtomicU64,
 }
 
 fn track_of(r: &Row, o: usize) -> rusqlite::Result<Track> {
@@ -150,11 +152,22 @@ impl Library {
         if has_events == 0 {
             c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}COMMIT;"))?;
         }
-        Ok(Self { db: Mutex::new(c) })
+        Ok(Self { db: Mutex::new(c), revision: Default::default() })
     }
 
     fn with<T>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
         Ok(f(&self.db.lock().unwrap())?)
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn edited<T>(&self, result: Result<T>) -> Result<T> {
+        if result.is_ok() {
+            self.revision.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        result
     }
 
     // ---- favoris ----
@@ -176,6 +189,10 @@ impl Library {
 
     /// Ajoute ou retire des favoris ; renvoie vrai si le titre en fait désormais partie.
     pub fn toggle_favorite(&self, t: &Track) -> Result<bool> {
+        self.edited(self.toggle_favorite_inner(t))
+    }
+
+    fn toggle_favorite_inner(&self, t: &Track) -> Result<bool> {
         if self.is_favorite(&t.id)? {
             self.with(|c| c.execute("DELETE FROM favorite WHERE trackId = ?", [&t.id]))?;
             Ok(false)
@@ -186,6 +203,10 @@ impl Library {
     }
 
     pub fn add_favorites(&self, tracks: &[Track]) -> Result<()> {
+        self.edited(self.add_favorites_inner(tracks))
+    }
+
+    fn add_favorites_inner(&self, tracks: &[Track]) -> Result<()> {
         self.with(|c| {
             let t0 = now();
             for (i, t) in tracks.iter().enumerate() {
@@ -202,6 +223,10 @@ impl Library {
 
     /// Note une écoute : historique du titre et chaleur du contexte d'où on l'a lancé.
     pub fn record_play(&self, t: &Track, ctx: Option<&PlayContext>, radio: bool) -> Result<()> {
+        self.edited(self.record_play_inner(t, ctx, radio))
+    }
+
+    fn record_play_inner(&self, t: &Track, ctx: Option<&PlayContext>, radio: bool) -> Result<()> {
         let now = now();
         let key = if radio { Some(frecency::RADIO.to_string()) } else { ctx.map(|c| c.key.clone()) };
         self.with(|c| {
@@ -394,6 +419,10 @@ impl Library {
     // ---- playlists ----
 
     pub fn create_playlist(&self, name: &str) -> Result<i64> {
+        self.edited(self.create_playlist_inner(name))
+    }
+
+    fn create_playlist_inner(&self, name: &str) -> Result<i64> {
         self.with(|c| {
             c.execute("INSERT INTO playlist (name, createdAt) VALUES (?, ?)", params![name.trim(), now()])?;
             Ok(c.last_insert_rowid())
@@ -401,10 +430,18 @@ impl Library {
     }
 
     pub fn rename_playlist(&self, pid: i64, name: &str) -> Result<()> {
+        self.edited(self.rename_playlist_inner(pid, name))
+    }
+
+    fn rename_playlist_inner(&self, pid: i64, name: &str) -> Result<()> {
         self.with(|c| c.execute("UPDATE playlist SET name = ? WHERE pid = ?", params![name.trim(), pid]).map(|_| ()))
     }
 
     pub fn delete_playlist(&self, pid: i64) -> Result<()> {
+        self.edited(self.delete_playlist_inner(pid))
+    }
+
+    fn delete_playlist_inner(&self, pid: i64) -> Result<()> {
         self.with(|c| {
             c.execute("DELETE FROM playlist_track WHERE pid = ?", [pid])?;
             c.execute("DELETE FROM playlist WHERE pid = ?", [pid])?;
@@ -439,6 +476,10 @@ impl Library {
 
     /// Ajoute les titres absents de la playlist ; renvoie le nombre ajouté.
     pub fn append_to_playlist(&self, pid: i64, tracks: &[Track]) -> Result<usize> {
+        self.edited(self.append_to_playlist_inner(pid, tracks))
+    }
+
+    fn append_to_playlist_inner(&self, pid: i64, tracks: &[Track]) -> Result<usize> {
         self.with(|c| {
             let mut pos: i64 = c.query_row("SELECT COALESCE(MAX(position), 0) FROM playlist_track WHERE pid = ?", [pid], |r| r.get(0))?;
             let mut seen = std::collections::HashSet::new();
@@ -463,11 +504,19 @@ impl Library {
     }
 
     pub fn remove_playlist_track(&self, row_id: i64) -> Result<()> {
+        self.edited(self.remove_playlist_track_inner(row_id))
+    }
+
+    fn remove_playlist_track_inner(&self, row_id: i64) -> Result<()> {
         self.with(|c| c.execute("DELETE FROM playlist_track WHERE rowId = ?", [row_id]).map(|_| ()))
     }
 
     /// Déplace la ligne `row_id` à l'index `to` (0 = tête) de sa playlist.
     pub fn move_playlist_track(&self, row_id: i64, to: usize) -> Result<()> {
+        self.edited(self.move_playlist_track_inner(row_id, to))
+    }
+
+    fn move_playlist_track_inner(&self, row_id: i64, to: usize) -> Result<()> {
         self.with(|c| {
             let pid: i64 = c.query_row("SELECT pid FROM playlist_track WHERE rowId = ?", [row_id], |r| r.get(0))?;
             let mut ids: Vec<i64> = c.prepare("SELECT rowId FROM playlist_track WHERE pid = ? ORDER BY position")?.query_map([pid], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;

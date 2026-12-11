@@ -17,6 +17,8 @@ class PlayerStore {
   bass = $state(0);
   palette = $state<string[]>(DEFAULT_PALETTE);
   favIds = $state<Set<string>>(new Set());
+  /** Augmente quand la synchro apporte du nouveau : les pages de la bibliothèque se rechargent. */
+  libraryVersion = $state(0);
   lyrics = $state<Lyrics | null>(null);
   lyricsState = $state<"idle" | "loading" | "none">("idle");
   nowPlayingOpen = $state(false);
@@ -49,7 +51,7 @@ class PlayerStore {
     if (this.started) return;
     this.started = true;
     await listen<UiEvent>("unison", (e) => this.onEvent(e.payload));
-    await listen("library-synced", () => this.refreshFavorites());
+    await listen("library-synced", () => { this.libraryVersion++; this.refreshFavorites(); });
     this.apply(await api.snapshot());
     const s = await api.getSettings();
     this.volume = s.volume;

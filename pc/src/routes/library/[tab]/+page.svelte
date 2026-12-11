@@ -24,6 +24,7 @@
 
   $effect(() => {
     const t = tab;
+    player.libraryVersion;
     if (t === "favorites") api.favorites().then((v) => (favs = v));
     else if (t === "playlists") api.playlists().then((v) => (lists = v));
     else if (t === "albums") api.saved().then((v) => (albums = v));
