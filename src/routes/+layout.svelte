@@ -5,6 +5,7 @@
   import PlayerBar from "$lib/components/PlayerBar.svelte";
   import NowPlaying from "$lib/components/NowPlaying.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import SelectionBar from "$lib/components/SelectionBar.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
   import { player } from "$lib/player.svelte";
   import { navigating } from "$app/state";
@@ -34,6 +35,7 @@
 <PlayerBar />
 <NowPlaying />
 <ContextMenu />
+<SelectionBar />
 <Toasts />
 
 <style>
