@@ -415,6 +415,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val wrappedTick = MutableStateFlow(0)
 
     val pcSync: fr.lulu.unison.sync.PcSync get() = graph.pcSync
+    val account: fr.lulu.unison.account.Account get() = graph.account
 
     /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */
     init {

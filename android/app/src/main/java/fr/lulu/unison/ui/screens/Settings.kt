@@ -70,6 +70,7 @@ import java.util.Locale
 /** Pages des réglages : l'accueil les range par thème, chacune s'ouvre à part. */
 enum class SettingsPage(val route: String, val title: String) {
     Profile("profil", "Profil"),
+    Unison("unison", "Compte Unison"),
     Playback("lecture", "Lecture"),
     Sources("sources", "Sources audio"),
     Account("compte", "Compte YouTube"),
@@ -96,6 +97,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val update by vm.updateState.collectAsStateWithLifecycle()
     val devMode by vm.devMode.collectAsStateWithLifecycle()
     val sync by vm.pcSync.ui.collectAsStateWithLifecycle()
+    val account by vm.account.session.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Réglages", onBack = nav.back)
@@ -132,6 +134,8 @@ fun SettingsScreen(vm: AppViewModel) {
 
             Label("Bibliothèque")
             GlassPanel(Modifier.fillMaxWidth()) {
+                PageRow(SettingsPage.Unison, R.drawable.ic_user_line, account?.email ?: "Non connecté")
+                RowDivider()
                 PageRow(SettingsPage.Storage, R.drawable.ic_download_line, listOf(
                     if (settings.downloadWifiOnly) "Wi-Fi uniquement" else "Wi-Fi et données mobiles",
                     "cache de ${cacheLabel(settings.cacheMb)}",
@@ -175,6 +179,7 @@ fun SettingsPageScreen(page: SettingsPage, vm: AppViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 8.dp, bottom = LocalBottomInset.current + 24.dp)) {
             when (page) {
                 SettingsPage.Profile -> ProfilePage(vm)
+                SettingsPage.Unison -> UnisonAccountPanel(vm)
                 SettingsPage.Playback -> PlaybackPage(vm)
                 SettingsPage.Sources -> SourcesPanel(vm)
                 SettingsPage.Account -> YouTubeAccountPanel(vm)

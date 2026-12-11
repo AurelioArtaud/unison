@@ -33,6 +33,7 @@ import fr.lulu.unison.source.StreamGuard
 import fr.lulu.unison.source.SourceResolver
 import fr.lulu.unison.source.YouTubeSource
 import fr.lulu.unison.ui.kawarp.KawarpBlur
+import fr.lulu.unison.account.Account
 import fr.lulu.unison.sync.PcSync
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.wrapped.WrappedLog
@@ -68,6 +69,8 @@ class AppGraph(app: Application) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
     val prefs = Prefs(app)
+    /** Compte Unison, pour retrouver sa bibliothèque d'un appareil à l'autre. */
+    val account = Account(File(app.noBackupFilesDir, "account.json"), http)
     val settings: StateFlow<Settings> = prefs.settings.stateIn(scope, SharingStarted.Eagerly, Settings())
     /** Compte YouTube connecté par microG, pour les titres réservés aux adultes. Hors des sauvegardes. */
     val youtubeAccount = YouTubeAccountStore(File(app.noBackupFilesDir, "youtube-account.json"))
