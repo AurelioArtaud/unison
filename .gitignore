@@ -1,6 +1,6 @@
 .gradle/
 build/
-app/build/
+android/app/build/
 .kotlin/
 .idea/
 *.iml
