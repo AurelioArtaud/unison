@@ -18,6 +18,8 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.
 - **Wrapped** : un récap par mois et par an en stories (minutes, artistes, titres, habitudes, profil d'auditeur), calculé sur ton ordinateur, avec un quiz à envoyer à tes amis (liens compatibles avec l'app Android).
+- **Mise à jour intégrée** : au lancement, Unison cherche une nouvelle release GitHub. L'AppImage se met à jour toute seule (empreinte SHA-256 vérifiée) ; avec un paquet, un bouton ouvre la page de téléchargement.
+  Les versions PC sont publiées sur [Unison-App/unison](https://github.com/Unison-App/unison/releases) avec un tag `pc-vX.Y.Z`, **sans** cocher « Set as latest release » : « Latest » reste la version Android, que lit l'updater du téléphone.
 
 ## Dépendances
 `yt-dlp` (résolution des flux), `webkit2gtk-4.1`, `alsa-lib`. Garde `yt-dlp` à jour s'il cesse de fonctionner.

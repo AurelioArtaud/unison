@@ -5,6 +5,7 @@ mod downloads;
 mod mpris;
 mod palette;
 mod settings;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -89,6 +90,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::wrapped_events,
+            update::check_update,
+            update::install_update,
             commands::search,
             commands::suggestions,
             commands::home,
