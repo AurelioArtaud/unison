@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
-import type { Cmd, Lyrics, PlayContext, Snapshot, TogetherStatus, Track, UiEvent } from "./types";
+import type { Cmd, Lyrics, PlayContext, SleepStatus, Snapshot, TogetherStatus, Track, UiEvent } from "./types";
 
 const empty: Snapshot = {
   sessionId: "", hostName: "", transport: "LOCAL", members: [], queue: [], history: [],
@@ -23,6 +23,7 @@ class PlayerStore {
   panel = $state<"lyrics" | "queue">("lyrics");
   errors = $state<{ id: number; message: string }[]>([]);
   together = $state<TogetherStatus>({ state: "idle" });
+  sleep = $state<SleepStatus | null>(null);
 
   current = $derived(this.snap.anchor.item?.track ?? null);
   playing = $derived(this.snap.anchor.playing);
@@ -55,6 +56,7 @@ class PlayerStore {
     this.bass = s.bass;
     this.refreshFavorites();
     this.together = await api.togetherStatus();
+    this.sleep = await api.sleepTimer();
   }
 
   private onEvent(ev: UiEvent) {
@@ -73,6 +75,9 @@ class PlayerStore {
         break;
       case "together":
         this.together = ev.status;
+        break;
+      case "sleep":
+        this.sleep = ev.timer;
         break;
     }
   }
