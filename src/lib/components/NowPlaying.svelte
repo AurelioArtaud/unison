@@ -5,6 +5,7 @@
   import Progress from "./Progress.svelte";
   import Lyrics from "./Lyrics.svelte";
   import Queue from "./Queue.svelte";
+  import SleepButton from "./SleepButton.svelte";
   import { player } from "../player.svelte";
 
   const t = $derived(player.current);
@@ -47,7 +48,7 @@
         {#if t}<button class="icon-btn" class:on={fav} onclick={() => player.toggleFav(t)} aria-label="Favori"><Heart size={24} fill={fav ? "currentColor" : "none"} /></button>{/if}
       </div>
       <div class="prog"><Progress /></div>
-      <div class="ctl"><Transport size="lg" /></div>
+      <div class="ctl"><Transport size="lg" /><div class="sleep"><SleepButton /></div></div>
     </section>
 
     <section class="right">
@@ -85,7 +86,8 @@
   .art :global(.cover) { position: relative; box-shadow: 0 40px 80px -20px rgba(0,0,0,0.8); }
   .info { display: flex; align-items: center; gap: 12px; }
   .titles { flex: 1; min-width: 0; } h1 { font-size: clamp(24px, 2.6vw, 34px); } .artist { font-size: 17px; font-weight: 600; margin-top: 4px; }
-  .ctl { display: flex; justify-content: center; }
+  .ctl { position: relative; display: flex; justify-content: center; align-items: center; }
+  .sleep { position: absolute; right: 0; }
   .right { height: 100%; min-height: 0; max-height: calc(100vh - 110px); }
   @media (max-width: 1000px) { .body { grid-template-columns: 1fr; overflow-y: auto; } .right { height: 60vh; } }
 </style>
