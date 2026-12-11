@@ -154,6 +154,34 @@ pub async fn sync_now(app: tauri::AppHandle, s: State<'_, AppState>) -> R<unison
     Ok(report)
 }
 
+/// L'écoute d'un autre appareil à proposer, si l'on n'est pas déjà en train d'écouter quelque chose ici.
+#[tauri::command]
+pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resume::Offer>> {
+    let snap = s.ctl.snapshot();
+    if snap.anchor.playing || snap.shared() {
+        return Ok(None);
+    }
+    let offer = s.sync.remote_playback().await?;
+    // Déjà au même endroit du même titre : rien à proposer.
+    Ok(offer.filter(|o| {
+        !snap.anchor.item.as_ref().is_some_and(|i| i.track.id == o.track.id && (snap.anchor.position_ms - o.position_ms).abs() < 5_000)
+    }))
+}
+
+#[tauri::command]
+pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
+    s.sync.take_over(&device);
+    s.ctl.play_at(track.clone(), position_ms);
+    // L'autre appareil est prévenu tout de suite, sans attendre le prochain envoi.
+    let sync = s.sync.clone();
+    tauri::async_runtime::spawn(async move {
+        let now = unison_sync::resume::Playing { track, position_ms, playing: true };
+        if let Err(e) = sync.publish_playback(&now, "PC").await {
+            eprintln!("reprise de lecture : {e}");
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn account_sign_out(s: State<'_, AppState>) -> R<()> {
     s.account.sign_out().await;

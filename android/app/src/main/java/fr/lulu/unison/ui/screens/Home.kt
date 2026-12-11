@@ -146,6 +146,8 @@ fun HomeScreen(vm: AppViewModel) {
         if (session.shared) {
             item(key = "session", contentType = "session") { SessionPill(session.members, session.hostName, vm.isHost, nav.together) }
         }
+        // Compte : reprendre ici ce qu'on écoutait sur un autre appareil.
+        item(key = "resume", contentType = "resume") { ResumeBanner(vm, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
         // Wrapped : celui du mois (ou de l'année) qui vient de se terminer, tant qu'on ne l'a pas ouvert.
         item(key = "wrapped", contentType = "wrapped") { WrappedBanner(vm, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
         if (shortcuts.isNotEmpty()) {

@@ -1,5 +1,6 @@
 //! Synchro de la bibliothèque avec le compte Unison : historique d'écoute, favoris et playlists.
 pub mod merge;
+pub mod resume;
 
 use merge::{Linked, PlaylistAction, Remote};
 use serde::{Deserialize, Serialize};
@@ -53,6 +54,8 @@ pub struct Syncer {
     key: String,
     http: reqwest::Client,
     lock: tokio::sync::Mutex<()>,
+    /// La dernière reprise faite ici : (appareil à qui on a pris l'écoute, quand).
+    takeover: std::sync::Mutex<Option<(String, i64)>>,
 }
 
 impl Syncer {
@@ -62,7 +65,7 @@ impl Syncer {
 
     pub fn with_server(account: Arc<Account>, library: Arc<Library>, state_path: PathBuf, device: String, rest: String, key: String) -> Self {
         let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().unwrap_or_default();
-        Self { account, library, state_path, device, rest, key, http, lock: Default::default() }
+        Self { account, library, state_path, device, rest, key, http, lock: Default::default(), takeover: Default::default() }
     }
 
     /// Une synchro complète. Ne fait rien si l'on n'est pas connecté.
@@ -89,6 +92,55 @@ impl Syncer {
     fn save(&self, state: &State) -> Result<(), String> {
         let body = serde_json::to_string(state).map_err(text)?;
         std::fs::write(&self.state_path, body).map_err(text)
+    }
+
+    // ---- reprise de lecture ----
+
+    /// Dit au compte ce que joue cet appareil. Sans effet si l'on n'est pas connecté.
+    pub async fn publish_playback(&self, now: &resume::Playing, device_name: &str) -> Result<(), String> {
+        let Some(token) = self.account.access_token().await else { return Ok(()) };
+        let mut track = serde_json::to_value(short(&now.track)).map_err(text)?;
+        if let Some((from, at)) = self.takeover.lock().unwrap().clone() {
+            track["takeoverFrom"] = json!(from);
+            track["takeoverAt"] = json!(at);
+        }
+        let row = json!({
+            "device": self.device, "device_name": cut(device_name, 64), "track": track,
+            "position_ms": now.position_ms.max(0), "playing": now.playing, "changed_at": now_ms(),
+        });
+        self.upsert(&token, "playback_state", "user_id", "merge-duplicates", &[row]).await
+    }
+
+    /// Ce qu'un autre appareil du compte écoute, ou écoutait il y a peu.
+    pub async fn remote_playback(&self) -> Result<Option<resume::Offer>, String> {
+        let Some(token) = self.account.access_token().await else { return Ok(None) };
+        let rows = self.get(&token, "playback_state", &[("select", "*".to_string())]).await?;
+        Ok(rows.first().and_then(|r| {
+            let remote = resume::Remote {
+                device: string(r, "device"),
+                device_name: string(r, "device_name"),
+                track: serde_json::from_value(r["track"].clone()).ok()?,
+                position_ms: number(r, "position_ms"),
+                playing: flag(r, "playing"),
+                changed_at: number(r, "changed_at"),
+            };
+            resume::offer(remote, &self.device, now_ms())
+        }))
+    }
+
+    /// On vient de reprendre ici l'écoute de l'appareil `from` : il sera prié de se mettre en pause.
+    pub fn take_over(&self, from: &str) {
+        *self.takeover.lock().unwrap() = Some((from.to_owned(), now_ms()));
+    }
+
+    /// Un autre appareil a-t-il repris notre écoute depuis `after` ? Renvoie la date de cette reprise.
+    pub async fn taken_over(&self, after: i64) -> Result<Option<i64>, String> {
+        let Some(token) = self.account.access_token().await else { return Ok(None) };
+        let rows = self.get(&token, "playback_state", &[("select", "device,track".to_string())]).await?;
+        Ok(rows.first().and_then(|r| {
+            let at = number(&r["track"], "takeoverAt");
+            (string(r, "device") != self.device && string(&r["track"], "takeoverFrom") == self.device && at > after).then_some(at)
+        }))
     }
 
     // ---- écoutes ----
@@ -356,6 +408,11 @@ fn track_of(v: &Value, id: &str, duration: &str) -> Track {
 /// Les titres d'une playlist du serveur ; une entrée illisible est ignorée.
 fn tracks_of(row: &Value) -> Vec<Track> {
     row["tracks"].as_array().map(|a| a.iter().filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()).unwrap_or_default()
+}
+
+/// Le titre tel qu'il est enregistré pour la reprise : la base limite sa taille.
+fn short(t: &Track) -> Track {
+    Track { title: cut(&t.title, 300), artist: cut(&t.artist, 300), album: cut(&t.album, 300), cover: cut(&t.cover, 600), ..t.clone() }
 }
 
 /// Ce qui fait qu'une playlist a changé : son nom, ses titres et leur ordre.

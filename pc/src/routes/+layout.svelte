@@ -7,6 +7,7 @@
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import SelectionBar from "$lib/components/SelectionBar.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
+  import ResumeBanner from "$lib/components/ResumeBanner.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { player } from "$lib/player.svelte";
   import { navigating } from "$app/state";
@@ -33,6 +34,7 @@
   {/key}
 </main>
 <div class="fade"></div>
+<ResumeBanner />
 <PlayerBar />
 <NowPlaying />
 <ContextMenu />

@@ -504,6 +504,24 @@ impl Controller {
         self.publish(snap);
     }
 
+    /// Lance `track` directement à `position_ms`, pour reprendre l'écoute d'un autre appareil. Seulement en
+    /// écoute seul : à plusieurs, c'est la session qui décide.
+    pub fn play_at(&self, track: Track, position_ms: i64) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if matches!(st.role, Role::Guest) || st.snap.shared() {
+                return;
+            }
+            let me = st.me.id.clone();
+            let mut next = self.logic.apply(&st.snap, &Cmd::PlayAll { tracks: vec![track], index: 0, shuffle: false }, &me);
+            next.anchor.position_ms = position_ms.max(0);
+            st.ctx = None;
+            st.snap = next.clone();
+            next
+        };
+        self.publish(snap);
+    }
+
     pub fn publish(&self, snap: SessionSnapshot) {
         crate::together::broadcast(self, &snap);
         let hidden = self.st.lock().unwrap().blind.is_some();

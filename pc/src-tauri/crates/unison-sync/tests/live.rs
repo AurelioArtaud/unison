@@ -78,6 +78,21 @@ async fn two_devices_end_up_with_the_same_library() {
     assert_eq!(favorites(&phone), vec!["c"]);
     assert_eq!(names(&phone), vec![("Voyage".to_string(), vec!["b".to_string(), "a".to_string()])]);
 
+    // Reprise de lecture : le PC voit ce que joue le téléphone, mais pas le téléphone lui-même.
+    let now = unison_sync::resume::Playing { track: track("b"), position_ms: 42_000, playing: false };
+    phone.sync.publish_playback(&now, "téléphone").await.unwrap();
+    let offer = pc.sync.remote_playback().await.unwrap().unwrap();
+    assert_eq!((offer.track.id.as_str(), offer.position_ms, offer.device_name.as_str()), ("b", 42_000, "téléphone"));
+    assert!(phone.sync.remote_playback().await.unwrap().is_none());
+
+    // Le PC reprend l'écoute : le téléphone l'apprend, une seule fois.
+    assert_eq!(phone.sync.taken_over(0).await.unwrap(), None);
+    pc.sync.take_over("phone");
+    pc.sync.publish_playback(&now, "PC").await.unwrap();
+    let at = phone.sync.taken_over(0).await.unwrap().expect("reprise signalée");
+    assert_eq!(phone.sync.taken_over(at).await.unwrap(), None);
+    assert_eq!(pc.sync.taken_over(0).await.unwrap(), None);
+
     // Le favori revient, et la suppression de la playlist se propage.
     phone.library.add_favorites(&[track("a")]).unwrap();
     phone.library.delete_playlist(road).unwrap();
