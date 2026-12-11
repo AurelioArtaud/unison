@@ -1,6 +1,7 @@
 package fr.lulu.unison.session
 
 import android.util.Log
+import fr.lulu.unison.model.Track
 import fr.lulu.unison.model.JoinInfo
 import fr.lulu.unison.model.Member
 import fr.lulu.unison.model.SessionSnapshot
@@ -99,6 +100,17 @@ class HostSession(
     override fun hostNow() = System.currentTimeMillis()
 
     override fun send(cmd: Cmd) = mutate { logic.apply(it, cmd, me.id) }
+
+    /**
+     * Lance [track] directement à [positionMs], pour reprendre l'écoute d'un autre appareil. Seulement en écoute
+     * seul : à plusieurs, la file est celle de tout le monde.
+     */
+    fun playAt(track: Track, positionMs: Long) = mutate {
+        if (it.shared || it.blind != null) it else {
+            val next = logic.apply(it, Cmd.PlayTracks(listOf(track)), me.id)
+            next.copy(anchor = next.anchor.copy(positionMs = positionMs.coerceAtLeast(0)))
+        }
+    }
 
     /** Le lecteur de ce téléphone a terminé le titre [uid]. */
     fun trackEnded(uid: String) = mutate { logic.ended(it, uid) }

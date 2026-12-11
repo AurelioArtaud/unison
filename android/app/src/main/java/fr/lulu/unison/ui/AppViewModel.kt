@@ -435,6 +435,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val account: fr.lulu.unison.account.Account get() = graph.account
     val librarySync: fr.lulu.unison.account.LibrarySync get() = graph.librarySync
 
+    private val dismissedResume = MutableStateFlow("")
+
+    /**
+     * Ce qu'on peut reprendre d'un autre appareil. Le compte n'est interrogé que lorsque l'écran l'affiche, et rien
+     * n'est proposé pendant qu'on écoute quelque chose ici.
+     */
+    val resumeOffer: StateFlow<fr.lulu.unison.account.Resume.Offer?> by lazy {
+        val remote = kotlinx.coroutines.flow.flow {
+            while (true) {
+                emit(graph.librarySync.remotePlayback())
+                delay(10_000)
+            }
+        }
+        kotlinx.coroutines.flow.combine(remote, sessions.snapshot, dismissedResume) { offer, s, dismissed ->
+            val here = s.anchor
+            offer?.takeIf {
+                !here.playing && !s.shared && it.track.id != dismissed &&
+                    // Déjà au même endroit du même titre : rien à proposer.
+                    !(here.item?.track?.id == it.track.id && kotlin.math.abs(here.positionMs - it.positionMs) < fr.lulu.unison.account.Resume.JUMP_MS)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    }
+
+    fun dismissResume(trackId: String) { dismissedResume.value = trackId }
+
+    fun resumeHere() = viewModelScope.launch {
+        // La position a pu avancer depuis l'affichage.
+        val offer = graph.librarySync.remotePlayback()
+        if (offer == null) toast("Plus rien à reprendre") else graph.sessions.local.playAt(offer.track, offer.positionMs)
+    }
+
     /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */
     init {
         viewModelScope.launch { graph.pcSync.ui.map { it.lastAt }.distinctUntilChanged().collect { wrappedTick.value++ } }

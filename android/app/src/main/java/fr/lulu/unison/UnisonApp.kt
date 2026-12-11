@@ -43,6 +43,7 @@ import fr.lulu.unison.ui.kawarp.KawarpBlur
 import fr.lulu.unison.account.Account
 import fr.lulu.unison.account.DeviceSyncStore
 import fr.lulu.unison.account.LibrarySync
+import fr.lulu.unison.account.Resume
 import fr.lulu.unison.sync.PcSync
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.wrapped.WrappedLog
@@ -162,6 +163,21 @@ class AppGraph(private val app: Application) {
         playback.start()
         startLocalMusic()
         autoQueue.start()
+        // Compte : on dit ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
+        scope.launch {
+            var publisher = Resume.Publisher()
+            while (true) {
+                delay(SHARE_PLAYBACK_TICK_MS)
+                if (account.session.value == null) { publisher = Resume.Publisher(); continue }
+                val s = sessions.snapshot.value
+                val item = s.anchor.item ?: continue
+                // À plusieurs ou en blind test, ce n'est pas sa propre écoute.
+                if (s.shared || s.blind != null || !sessions.listenHere.value) continue
+                val playing = Resume.Playing(item.track, s.anchor.positionAt(sessions.hostNow()).coerceAtLeast(0), s.anchor.playing)
+                val at = System.currentTimeMillis()
+                if (publisher.due(playing, at) && librarySync.publishPlayback(playing, "téléphone")) publisher.sent(playing, at)
+            }
+        }
         // Compte : un favori, une playlist ou une écoute part quelques secondes après, sans attendre la prochaine synchro.
         scope.launch {
             combine(library.favoriteIds, library.playlists, wrapped.firstPlay) { _, _, _ -> }
@@ -249,6 +265,7 @@ class AppGraph(private val app: Application) {
         const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
         private const val SYNC_AFTER_CHANGE_MS = 2_000L
+        private const val SHARE_PLAYBACK_TICK_MS = 2_000L
         private const val SYNC_EVERY_MS = 5 * 60_000L
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L

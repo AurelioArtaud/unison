@@ -90,6 +90,33 @@ class LibrarySync(
         }
     }
 
+    // --- Reprise de lecture ---
+
+    /** Dit au compte ce que joue cet appareil. Renvoie vrai si c'est enregistré. */
+    suspend fun publishPlayback(playing: Resume.Playing, deviceName: String): Boolean = withContext(Dispatchers.IO) {
+        val token = account.accessToken() ?: return@withContext false
+        runCatching {
+            val t = playing.track
+            val short = t.copy(title = t.title.take(300), artist = t.artist.take(300), album = t.album.take(300), cover = t.cover.take(600))
+            upsert(token, "playback_state", "user_id", "merge-duplicates", listOf(buildJsonObject {
+                put("device", deviceId); put("device_name", deviceName.take(64)); put("track", short.toPlaylistJson())
+                put("position_ms", playing.positionMs.coerceAtLeast(0)); put("playing", playing.playing); put("changed_at", now())
+            }))
+        }.isSuccess
+    }
+
+    /** Ce qu'un autre appareil du compte écoute, ou écoutait il y a peu ; null hors ligne ou pas connecté. */
+    suspend fun remotePlayback(): Resume.Offer? = withContext(Dispatchers.IO) {
+        val token = account.accessToken() ?: return@withContext null
+        runCatching {
+            val r = get(token, "playback_state", listOf("select" to "*")).firstOrNull() ?: return@runCatching null
+            val o = r["track"]!!.jsonObject
+            val track = o.toTrack(o.string("id"), o.long("durationMs"))
+            val remote = Resume.Remote(r.string("device"), r.string("device_name"), track, r.long("position_ms"), r.flag("playing"), r.long("changed_at"))
+            Resume.offer(remote, deviceId, now())
+        }.getOrNull()
+    }
+
     private suspend fun sync(user: String) {
         val token = account.accessToken() ?: throw IOException("pas de jeton")
         var state = runCatching { json.decodeFromString<State>(file.readText()) }.getOrNull()?.takeIf { it.userId == user }
