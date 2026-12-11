@@ -122,6 +122,7 @@ pub struct Controller {
     pub ui: UiSink,
     pub yt: InnerTube,
     pub resolver: Resolver,
+    local_files: Arc<std::sync::OnceLock<LocalLookup>>,
     pub saavn: Saavn,
     saavn_prefs: Arc<SaavnPrefs>,
     pub lib: Arc<Library>,
@@ -132,6 +133,9 @@ pub struct Controller {
 
 /// Adresse de base d'une source importée, d'après son identifiant.
 pub type SourceLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Chemin du fichier d'un titre local, s'il est sur cet ordinateur.
+pub type LocalLookup = Arc<dyn Fn(&str) -> Option<std::path::PathBuf> + Send + Sync>;
 
 pub struct Config {
     pub sources: SourceLookup,
@@ -163,6 +167,8 @@ impl Controller {
         let (r2, h2) = (resolver.clone(), rt.clone());
         let meta: Arc<Mutex<HashMap<String, Track>>> = Default::default();
         let (meta2, yt2, sources, addon) = (meta.clone(), yt.clone(), cfg.sources.clone(), unison_net::addon::AddonClient::new(yt.http().clone()));
+        let local_files: Arc<std::sync::OnceLock<LocalLookup>> = Default::default();
+        let local2 = local_files.clone();
         let saavn = Saavn::new(yt.http().clone());
         let saavn_prefs: Arc<SaavnPrefs> = Default::default();
         let (saavn2, prefs2) = (saavn.clone(), saavn_prefs.clone());
@@ -173,20 +179,30 @@ impl Controller {
             };
             let http = |info: unison_net::addon::StreamInfo| HttpSource::open(info.url.to_string(), info.headers, None);
             let mut id = id.to_string();
-            if let Some((cfg_id, tid)) = unison_net::addon::split_id(&id) {
-                if let Some(file) = downloaded(&id) {
-                    return Ok(file);
+            // Fichier de l'ordinateur : lu là où il est.
+            let local = id.starts_with("local:");
+            if local {
+                if let Some(path) = local2.get().and_then(|find| find(&id)) {
+                    return std::fs::File::open(path).map(|f| Box::new(FileSource(f)) as _).map_err(|e| e.to_string());
                 }
-                let info = if cfg_id == saavn::ID {
-                    h2.block_on(saavn2.stream(tid, prefs2.kbps())).ok()
-                } else {
-                    sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok())
-                };
-                // Un fichier peut avoir disparu du serveur alors que la recherche le propose encore.
-                if let Some(src) = info.and_then(|i| http(i).ok()) {
-                    return Ok(Box::new(src) as _);
+            }
+            let imported = unison_net::addon::split_id(&id);
+            if local || imported.is_some() {
+                if let Some((cfg_id, tid)) = imported {
+                    if let Some(file) = downloaded(&id) {
+                        return Ok(file);
+                    }
+                    let info = if cfg_id == saavn::ID {
+                        h2.block_on(saavn2.stream(tid, prefs2.kbps())).ok()
+                    } else {
+                        sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok())
+                    };
+                    // Un fichier peut avoir disparu du serveur alors que la recherche le propose encore.
+                    if let Some(src) = info.and_then(|i| http(i).ok()) {
+                        return Ok(Box::new(src) as _);
+                    }
                 }
-                // Source absente ou en échec : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
+                // Source ou fichier absent : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
                 let t = meta2.lock().unwrap().get(&id).cloned().ok_or("Source indisponible")?;
                 id = h2.block_on(youtube_match(&yt2, &t))?;
                 if let Some(file) = downloaded(&id) {
@@ -245,6 +261,7 @@ impl Controller {
             ui,
             yt,
             resolver,
+            local_files,
             saavn,
             saavn_prefs,
             lib,
@@ -291,6 +308,11 @@ impl Controller {
             Role::Guest => st.clock.host_now(system_now()),
             _ => system_now(),
         }
+    }
+
+    /// Indique où trouver les fichiers de l'ordinateur (à appeler une fois, au démarrage).
+    pub fn set_local_files(&self, find: LocalLookup) {
+        let _ = self.local_files.set(find);
     }
 
     pub fn set_context(&self, ctx: Option<PlayContext>) {
