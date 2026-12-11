@@ -192,7 +192,7 @@ fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Accou
         // Les reprises antérieures au lancement ne nous concernent plus.
         let mut handled = unison_core::session_logic::system_now() - 60_000;
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             if account.user_id().await.is_none() {
                 publisher = Default::default();
                 continue;

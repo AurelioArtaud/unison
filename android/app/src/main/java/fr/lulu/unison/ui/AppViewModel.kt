@@ -445,7 +445,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val remote = kotlinx.coroutines.flow.flow {
             while (true) {
                 emit(graph.librarySync.remotePlayback())
-                delay(10_000)
+                delay(3_000)
             }
         }
         kotlinx.coroutines.flow.combine(remote, sessions.snapshot, dismissedResume) { offer, s, dismissed ->
@@ -466,6 +466,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (offer == null) toast("Plus rien à reprendre") else {
             graph.librarySync.takeOver(offer.device)
             graph.sessions.local.playAt(offer.track, offer.positionMs)
+            // L'autre appareil est prévenu tout de suite, sans attendre le prochain envoi.
+            graph.librarySync.publishPlayback(fr.lulu.unison.account.Resume.Playing(offer.track, offer.positionMs, true), "téléphone")
         }
     }
 

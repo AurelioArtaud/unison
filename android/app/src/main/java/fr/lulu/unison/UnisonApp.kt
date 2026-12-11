@@ -276,7 +276,7 @@ class AppGraph(private val app: Application) {
         const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
         private const val SYNC_AFTER_CHANGE_MS = 2_000L
-        private const val SHARE_PLAYBACK_TICK_MS = 2_000L
+        private const val SHARE_PLAYBACK_TICK_MS = 1_000L
         private const val SYNC_EVERY_MS = 5 * 60_000L
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L

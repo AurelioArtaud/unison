@@ -148,7 +148,15 @@ pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resum
 #[tauri::command]
 pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
     s.sync.take_over(&device);
-    s.ctl.play_at(track, position_ms);
+    s.ctl.play_at(track.clone(), position_ms);
+    // L'autre appareil est prévenu tout de suite, sans attendre le prochain envoi.
+    let sync = s.sync.clone();
+    tauri::async_runtime::spawn(async move {
+        let now = unison_sync::resume::Playing { track, position_ms, playing: true };
+        if let Err(e) = sync.publish_playback(&now, "PC").await {
+            eprintln!("reprise de lecture : {e}");
+        }
+    });
 }
 
 #[tauri::command]

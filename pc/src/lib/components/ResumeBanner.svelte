@@ -16,7 +16,7 @@
 
   onMount(() => {
     check();
-    const timer = setInterval(check, 10_000);
+    const timer = setInterval(check, 3_000);
     return () => clearInterval(timer);
   });
 
