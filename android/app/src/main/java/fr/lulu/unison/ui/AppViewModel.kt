@@ -435,6 +435,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val account: fr.lulu.unison.account.Account get() = graph.account
     val librarySync: fr.lulu.unison.account.LibrarySync get() = graph.librarySync
 
+    /** Finishes signing in from the confirmation email link, then says how it went. */
+    fun completeEmailLink(link: String) = viewModelScope.launch {
+        when (val result = account.completeEmailLink(link)) {
+            fr.lulu.unison.account.AccountResult.SignedIn -> toast("Adresse confirmée, tu es connecté")
+            is fr.lulu.unison.account.AccountResult.Failed -> toast(result.message)
+            fr.lulu.unison.account.AccountResult.ConfirmEmail -> Unit
+        }
+    }
+
     /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */
     init {
         viewModelScope.launch { graph.pcSync.ui.map { it.lastAt }.distinctUntilChanged().collect { wrappedTick.value++ } }

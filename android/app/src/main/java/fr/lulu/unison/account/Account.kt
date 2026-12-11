@@ -22,11 +22,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
+import java.net.URLEncoder
 
 /** Le serveur des comptes. La clé « publishable » est faite pour être distribuée : ce sont les règles de la base qui protègent les données. */
 object Backend {
     const val URL = "https://oyoweptpwkgniigkcdbh.supabase.co"
     const val KEY = "sb_publishable_u46OHm0s-qYBXXLep1ih-g_TJ1EPFyc"
+    /** Page the confirmation email lands on; it hands the session back to the app (App Link or unison://auth). */
+    const val EMAIL_REDIRECT = "https://unison.lthb.fr/auth/confirm/"
 }
 
 @Serializable
@@ -61,12 +64,51 @@ class Account(
     private val _session = MutableStateFlow(runCatching { json.decodeFromString<AccountSession>(file.readText()) }.getOrNull())
     val session: StateFlow<AccountSession?> = _session.asStateFlow()
     private val lock = Mutex()
+    private val pendingFile = File(file.parentFile, "${file.name}.pending")
 
     suspend fun signIn(email: String, password: String): AccountResult =
         authenticate("token?grant_type=password", email, password)
 
-    suspend fun signUp(email: String, password: String): AccountResult =
-        authenticate("signup", email, password)
+    suspend fun signUp(email: String, password: String): AccountResult {
+        val result = authenticate("signup?redirect_to=${URLEncoder.encode(Backend.EMAIL_REDIRECT, "UTF-8")}", email, password)
+        // Remember who signed up here: only that address may complete sign-in from an email link.
+        if (result == AccountResult.ConfirmEmail) runCatching { pendingFile.writeText(email.trim().lowercase()) }
+        return result
+    }
+
+    /**
+     * Completes sign-in from the confirmation link (https://unison.lthb.fr/auth/confirm#… opened as an App Link,
+     * or unison://auth/callback?… handed over by that page). The tokens are checked with the server, and the
+     * account must be the one created on this phone, so a crafted link cannot sign the phone into someone else's account.
+     */
+    suspend fun completeEmailLink(link: String): AccountResult = lock.withLock {
+        val params = EmailLink.params(link) ?: return@withLock AccountResult.Failed("Lien de confirmation illisible")
+        params["error_code"]?.let { code ->
+            return@withLock AccountResult.Failed(
+                if (code == "otp_expired") "Ce lien a expiré ou a déjà servi. Connecte-toi avec ton e-mail et ton mot de passe."
+                else "La confirmation a échoué (${params["error_description"] ?: code})"
+            )
+        }
+        val access = params["access_token"] ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
+        val refresh = params["refresh_token"] ?: return@withLock AccountResult.Failed("Lien de confirmation incomplet")
+        val pending = runCatching { pendingFile.readText().trim() }.getOrNull()
+        try {
+            val (code, user) = get("user", access)
+            if (code == 401 || code == 403) return@withLock AccountResult.Failed("Ce lien a expiré. Connecte-toi avec ton e-mail et ton mot de passe.")
+            if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, user))
+            val id = user.string("id") ?: return@withLock AccountResult.Failed("Réponse du serveur inattendue")
+            val email = user.string("email").orEmpty()
+            if (pending == null || !email.equals(pending, ignoreCase = true)) {
+                return@withLock AccountResult.Failed("Ce lien ne correspond pas au compte créé sur ce téléphone. Connecte-toi avec ton e-mail et ton mot de passe.")
+            }
+            val seconds = params["expires_in"]?.toLongOrNull() ?: 3600
+            save(AccountSession(id, email, access, refresh, now() + seconds * 1000))
+            runCatching { pendingFile.delete() }
+            AccountResult.SignedIn
+        } catch (e: IOException) {
+            AccountResult.Failed("Serveur injoignable. Vérifie ta connexion.")
+        }
+    }
 
     private suspend fun authenticate(path: String, email: String, password: String): AccountResult = lock.withLock {
         try {
@@ -138,6 +180,19 @@ class Account(
         }
     }
 
+    private suspend fun get(path: String, token: String): Pair<Int, JsonObject> = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$baseUrl/auth/v1/$path")
+            .header("apikey", key)
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            response.code to (runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: JsonObject(emptyMap()))
+        }
+    }
+
     /** `path` is relative to the Auth API (`/auth/v1/`), or to the server root when it starts with `/`. */
     private suspend fun post(path: String, body: JsonObject, token: String? = null): Pair<Int, JsonObject> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -180,5 +235,23 @@ class Account(
 
     private companion object {
         const val REFRESH_MARGIN_MS = 60_000L
+    }
+}
+
+/** Links that finish an email confirmation, and the parameters Supabase put in them. */
+object EmailLink {
+    private const val WEB = "https://unison.lthb.fr/auth/confirm"
+    private const val APP = "unison://auth/callback"
+
+    fun matches(text: String): Boolean = text.startsWith(WEB) || text.startsWith(APP)
+
+    /** Parameters from the fragment (App Link) or the query string (unison://), or null for another link. */
+    fun params(link: String): Map<String, String>? {
+        if (!matches(link)) return null
+        val raw = link.substringAfter('#', "").ifEmpty { link.substringAfter('?', "") }
+        return raw.split('&').mapNotNull { pair ->
+            val name = pair.substringBefore('=', "")
+            if (name.isEmpty()) null else name to java.net.URLDecoder.decode(pair.substringAfter('='), "UTF-8")
+        }.toMap()
     }
 }
