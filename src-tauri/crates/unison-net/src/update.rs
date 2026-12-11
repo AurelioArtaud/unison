@@ -4,8 +4,10 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use tokio::io::AsyncWriteExt;
 
-/// Dépôt qui publie les releases.
-const REPO: &str = "Unison-App/unison-linux-temp";
+/// Dépôt commun Android + PC. Les versions PC y sont taguées `pc-v…` et publiées sans « Latest »,
+/// qui reste réservé à Android (son updater ne lit que la dernière release).
+const REPO: &str = "Unison-App/unison";
+const TAG_PREFIX: &str = "pc-v";
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -44,21 +46,30 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     (0..a.len().max(b.len())).map(|i| (at(&a, i), at(&b, i))).find(|(x, y)| x != y).is_some_and(|(x, y)| x > y)
 }
 
-/// Lit la réponse de GitHub ; `None` pour un brouillon, une préversion ou une réponse incomplète.
+/// Release PC la plus récente dans la liste renvoyée par GitHub (déjà triée du plus récent au plus ancien).
+pub fn pick_release(text: &str) -> Option<Release> {
+    let list: Value = serde_json::from_str(text).ok()?;
+    list.as_array()?.iter().find_map(release_of)
+}
+
+/// Lit une release ; `None` pour un brouillon, une préversion, une release Android ou une réponse incomplète.
 /// Seules les adresses du dépôt officiel sont acceptées.
 pub fn parse_release(text: &str) -> Option<Release> {
-    let o: Value = serde_json::from_str(text).ok()?;
+    release_of(&serde_json::from_str(text).ok()?)
+}
+
+fn release_of(o: &Value) -> Option<Release> {
     let flag = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
     if flag("draft") || flag("prerelease") {
         return None;
     }
     let str_of = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let version = str_of(&o, "tag_name").trim_start_matches('v').to_string();
+    let version = str_of(o, "tag_name").strip_prefix(TAG_PREFIX)?.to_string();
     if version.is_empty() {
         return None;
     }
     let repo = format!("https://github.com/{REPO}/releases/");
-    let page = Some(str_of(&o, "html_url")).filter(|u| u.starts_with(&repo))?;
+    let page = Some(str_of(o, "html_url")).filter(|u| u.starts_with(&repo))?;
     let appimage = o.get("assets").and_then(Value::as_array).and_then(|assets| {
         assets.iter().find_map(|a| {
             let name = str_of(a, "name");
@@ -71,7 +82,7 @@ pub fn parse_release(text: &str) -> Option<Release> {
             Some(Asset { url, sha256, size: a.get("size").and_then(Value::as_u64).unwrap_or(0) })
         })
     });
-    Some(Release { version, notes: str_of(&o, "body").trim().chars().take(4_000).collect(), page, appimage })
+    Some(Release { version, notes: str_of(o, "body").trim().chars().take(4_000).collect(), page, appimage })
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -81,7 +92,7 @@ fn client() -> Result<reqwest::Client, String> {
 /// Dernière release publiée, ou `None` s'il n'y en a pas encore.
 pub async fn latest() -> Result<Option<Release>, String> {
     let r = client()?
-        .get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .get(format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(20))
         .send()
@@ -93,7 +104,7 @@ pub async fn latest() -> Result<Option<Release>, String> {
     if !r.status().is_success() {
         return Err(format!("GitHub a répondu {}", r.status()));
     }
-    Ok(parse_release(&r.text().await.map_err(|e| e.to_string())?))
+    Ok(pick_release(&r.text().await.map_err(|e| e.to_string())?))
 }
 
 /// Télécharge `asset` et remplace `target` par ce fichier, rendu exécutable. `target` n'est touché

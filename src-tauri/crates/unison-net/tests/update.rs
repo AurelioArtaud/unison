@@ -15,13 +15,13 @@ const HASH: &str = "0429218966f227cdf62c114e100ed905eaa89279a58f615de8b70e755083
 
 fn release(url: &str, digest: &str, flags: &str) -> String {
     format!(
-        r#"{{"tag_name":"v0.2.0",{flags}"body":" Nouveautés ","html_url":"https://github.com/Unison-App/unison-linux-temp/releases/tag/v0.2.0",
+        r#"{{"tag_name":"pc-v0.2.0",{flags}"body":" Nouveautés ","html_url":"https://github.com/Unison-App/unison/releases/tag/pc-v0.2.0",
         "assets":[{{"name":"Unison_0.2.0_amd64.deb","browser_download_url":"x"}},
         {{"name":"Unison_0.2.0_amd64.AppImage","size":12,"browser_download_url":"{url}","digest":"{digest}"}}]}}"#
     )
 }
 
-const GOOD: &str = "https://github.com/Unison-App/unison-linux-temp/releases/download/v0.2.0/Unison_0.2.0_amd64.AppImage";
+const GOOD: &str = "https://github.com/Unison-App/unison/releases/download/pc-v0.2.0/Unison_0.2.0_amd64.AppImage";
 
 #[test]
 fn reads_release_and_appimage() {
@@ -89,4 +89,16 @@ async fn replaces_file_only_when_hash_matches() {
         assert_eq!(std::fs::metadata(&app).unwrap().permissions().mode() & 0o111, 0o111);
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn picks_the_newest_pc_release_and_skips_android_ones() {
+    let android = r#"{"tag_name":"v2.17.0","html_url":"https://github.com/Unison-App/unison/releases/tag/v2.17.0","assets":[]}"#;
+    let pc = release(GOOD, &format!("sha256:{HASH}"), "");
+    let list = format!("[{android},{pc}]");
+    let r = pick_release(&list).unwrap();
+    assert_eq!(r.version, "0.2.0");
+    assert!(r.appimage.is_some());
+    assert!(parse_release(android).is_none());
+    assert!(pick_release(&format!("[{android}]")).is_none());
 }
