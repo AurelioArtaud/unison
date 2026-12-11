@@ -18,6 +18,7 @@ use unison_session::{Config, Controller, UiEvent};
 
 pub struct AppState {
     pub ctl: Controller,
+    pub account: unison_net::account::Account,
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
@@ -84,7 +85,8 @@ pub fn run() {
             std::thread::spawn(move || files.scan());
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
             build_tray(app.handle(), ctl.clone())?;
-            app.manage(AppState { ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            let account = unison_net::account::Account::new(data_dir.join("account.json"));
+            app.manage(AppState { account, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -130,6 +132,11 @@ pub fn run() {
             commands::set_sleep_timer,
             commands::cancel_sleep_timer,
             commands::get_settings,
+            commands::account_email,
+            commands::account_sign_in,
+            commands::account_sign_up,
+            commands::account_sign_out,
+            commands::account_delete,
             commands::set_name,
             commands::favorites,
             commands::favorite_ids,

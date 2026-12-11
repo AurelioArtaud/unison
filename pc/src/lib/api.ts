@@ -25,6 +25,11 @@ export const sleepTimer = () => invoke<import("./types").SleepStatus | null>("sl
 export const setSleepTimer = (minutes: number | null) => invoke<boolean>("set_sleep_timer", { minutes });
 export const cancelSleepTimer = () => invoke<void>("cancel_sleep_timer");
 export const getSettings = () => invoke<Settings>("get_settings");
+export const accountEmail = () => invoke<string | null>("account_email");
+export const accountSignIn = (email: string, password: string) => invoke<boolean>("account_sign_in", { email, password });
+export const accountSignUp = (email: string, password: string) => invoke<boolean>("account_sign_up", { email, password });
+export const accountSignOut = () => invoke<void>("account_sign_out");
+export const accountDelete = () => invoke<void>("account_delete");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
 export const favorites = () => invoke<Track[]>("favorites");
