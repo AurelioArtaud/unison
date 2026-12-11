@@ -79,4 +79,27 @@ class AccountTest {
         assertNull(account.accessToken())
         assertNull(account.session.value)
     }
+
+    @Test fun deletingTheAccountForgetsItHere() = runBlocking {
+        reply = 200 to tokens("one")
+        val account = account()
+        account.signIn("a@b.fr", "secret123")
+        reply = 200 to ""
+        assertEquals(AccountResult.SignedIn, account.deleteAccount())
+        assertNull(account.session.value)
+        assertTrue(!File(tmp.root, "account.json").exists())
+    }
+
+    @Test fun aRefusedDeletionKeepsTheSession() = runBlocking {
+        reply = 200 to tokens("one")
+        val account = account()
+        account.signIn("a@b.fr", "secret123")
+        reply = 500 to """{"code":"XX000","message":"boom"}"""
+        assertTrue(account.deleteAccount() is AccountResult.Failed)
+        assertEquals("u1", account.session.value?.userId)
+    }
+
+    @Test fun deletingWithoutAccountAsksToSignIn() = runBlocking {
+        assertTrue(account().deleteAccount() is AccountResult.Failed)
+    }
 }

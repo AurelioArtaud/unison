@@ -97,3 +97,21 @@ async fn an_expired_token_is_renewed_and_a_revoked_one_signs_out() {
     assert_eq!(account.access_token().await, None);
     assert_eq!(account.email().await, None);
 }
+
+#[tokio::test]
+async fn deleting_the_account_forgets_it_here_and_a_refusal_keeps_it() {
+    let (url, reply) = server();
+    let path = temp("delete");
+    *reply.lock().unwrap() = (200, tokens("one", 3600));
+    let account = Account::with_server(path.clone(), &url, "k");
+    account.sign_in("a@b.fr", "secret123").await.unwrap();
+
+    *reply.lock().unwrap() = (500, r#"{"code":"XX000","message":"boom"}"#.into());
+    assert!(account.delete().await.is_err());
+    assert_eq!(account.email().await.as_deref(), Some("a@b.fr"));
+
+    *reply.lock().unwrap() = (204, String::new());
+    assert_eq!(account.delete().await, Ok(()));
+    assert_eq!(account.email().await, None);
+    assert!(!path.exists());
+}
