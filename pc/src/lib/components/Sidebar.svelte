@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { House, Search, Library, Heart, ListMusic, Disc3, Mic2, Users, Settings, Download } from "@lucide/svelte";
+  import { House, Search, Library, Heart, ListMusic, Disc3, Mic2, Users, Settings, Download, HardDrive, Sparkles, Trophy } from "@lucide/svelte";
   const main = [
     { href: "/", label: "Accueil", icon: House },
     { href: "/search", label: "Rechercher", icon: Search },
@@ -11,6 +11,9 @@
     { href: "/library/albums", label: "Albums", icon: Disc3 },
     { href: "/library/artists", label: "Artistes", icon: Mic2 },
     { href: "/library/downloads", label: "Téléchargements", icon: Download },
+    { href: "/library/files", label: "Mes fichiers", icon: HardDrive },
+    { href: "/wrapped", label: "Wrapped", icon: Sparkles },
+    { href: "/blind", label: "Blind test", icon: Trophy },
   ];
   const is = (h: string) => (h === "/" ? page.url.pathname === "/" : page.url.pathname.startsWith(h));
 </script>

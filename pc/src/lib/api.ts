@@ -21,6 +21,9 @@ export const playTracks = (tracks: Track[], index = 0, shuffle = false, ctx: Pla
   invoke<void>("play_tracks", { tracks, index, shuffle, ctx });
 export const setVolume = (volume: number) => invoke<void>("set_volume", { volume });
 export const setBass = (level: number) => invoke<void>("set_bass", { level });
+export const sleepTimer = () => invoke<import("./types").SleepStatus | null>("sleep_timer");
+export const setSleepTimer = (minutes: number | null) => invoke<boolean>("set_sleep_timer", { minutes });
+export const cancelSleepTimer = () => invoke<void>("cancel_sleep_timer");
 export const getSettings = () => invoke<Settings>("get_settings");
 export const accountEmail = () => invoke<string | null>("account_email");
 export const accountSignIn = (email: string, password: string) => invoke<boolean>("account_sign_in", { email, password });
@@ -35,6 +38,7 @@ export const remoteSend = (to: string, action: RemoteAction) => invoke<void>("re
 export interface ResumeOffer { device: string; track: Track; positionMs: number; deviceName: string; live: boolean; changedAt: number }
 export const resumeOffer = () => invoke<ResumeOffer | null>("resume_offer");
 export const resumePlay = (o: { device: string; track: Track; positionMs: number }) => invoke<void>("resume_play", { device: o.device, track: o.track, positionMs: o.positionMs });
+export const accountDelete = () => invoke<void>("account_delete");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
 export const favorites = () => invoke<Track[]>("favorites");
@@ -86,4 +90,5 @@ export interface SourceCfg { id: string; name: string; base: string }
 export const sources = () => invoke<SourceCfg[]>("sources");
 export const addSource = (url: string) => invoke<SourceCfg>("add_source", { url });
 export const removeSource = (id: string) => invoke<void>("remove_source", { id });
+export const setPreferSaavn = (enabled: boolean) => invoke<import("./types").Settings>("set_prefer_saavn", { enabled });
 export const searchSource = (id: string, query: string) => invoke<Track[]>("search_source", { id, query });

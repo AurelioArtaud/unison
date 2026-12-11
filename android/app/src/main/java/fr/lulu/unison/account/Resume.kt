@@ -46,7 +46,8 @@ object Resume {
     /** Ce qu'on peut proposer à l'appareil [me], ou null. */
     fun offer(r: Remote, me: String, at: Long): Offer? {
         val age = (at - r.changedAt).coerceAtLeast(0)
-        if (r.device == me || r.track.id.isEmpty() || age > OFFER_FOR_MS) return null
+        // A file on the other device's storage ("local:…") cannot be played here.
+        if (r.device == me || r.track.id.isEmpty() || fr.lulu.unison.library.LocalTrackId.isLocal(r.track.id) || age > OFFER_FOR_MS) return null
         val live = r.playing && age <= LIVE_MS
         val position = r.positionMs + if (live) age else 0
         // Presque fini : rien à reprendre.

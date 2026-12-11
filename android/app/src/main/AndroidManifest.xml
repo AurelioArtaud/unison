@@ -90,6 +90,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="unison" android:host="sync" />
             </intent-filter>
+            <!-- Email confirmation link of a Unison account (App Link, verified by unison.lthb.fr/.well-known/assetlinks.json) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="unison.lthb.fr" android:pathPrefix="/auth/confirm" />
+            </intent-filter>
+            <!-- The same session, handed over by the confirmation page when the App Link did not open the app -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="unison" android:host="auth" />
+            </intent-filter>
             <!-- Quiz d'un Wrapped partagé par un ami -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -1,10 +1,12 @@
 mod commands;
 mod discord;
 mod downloads;
+mod local;
 #[cfg(target_os = "linux")]
 mod mpris;
 mod palette;
 mod settings;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -23,6 +25,7 @@ pub struct AppState {
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
     pub downloads: downloads::Manager,
+    pub local: Arc<unison_library::local::LocalMusic>,
     pub presence: Arc<discord::Presence>,
     pub personal: std::sync::Mutex<Option<(std::time::Instant, commands::Personal)>>,
     pub palettes: std::sync::Mutex<std::collections::HashMap<String, palette::Palette>>,
@@ -32,6 +35,7 @@ pub struct AppState {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let cfg_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
@@ -75,6 +79,12 @@ pub fn run() {
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
+            ctl.set_saavn(s.prefer_saavn, s.data_saver);
+            let local = Arc::new(unison_library::local::LocalMusic::open(data_dir.join("local.json"), data_dir.join("covers")));
+            let files = local.clone();
+            ctl.set_local_files(Arc::new(move |id| files.path_of(id)));
+            let files = local.clone();
+            std::thread::spawn(move || files.scan());
             let lyrics = LyricsRepository::new(ctl.yt.http().clone());
             build_tray(app.handle(), ctl.clone())?;
             let account = Arc::new(unison_net::account::Account::new(data_dir.join("account.json")));
@@ -84,7 +94,7 @@ pub fn run() {
             let remote = Arc::new(unison_sync::remote::Remote::new(account.clone(), &s.device_id, "PC"));
             let (r, player) = (remote.clone(), Arc::new(RemotePlayer(ctl.clone())));
             tauri::async_runtime::spawn(async move { r.run(player).await });
-            app.manage(AppState { account, sync, remote, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            app.manage(AppState { account, sync, remote, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -104,6 +114,20 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            local::local_view,
+            local::local_scan,
+            local::local_add_folder,
+            local::local_remove_folder,
+            local::local_exclude_folder,
+            local::local_include_folder,
+            local::local_hide,
+            local::local_restore,
+            commands::wrapped_events,
+            commands::blind_start,
+            commands::blind_clip,
+            commands::blind_end,
+            update::check_update,
+            update::install_update,
             commands::search,
             commands::suggestions,
             commands::home,
@@ -119,6 +143,9 @@ pub fn run() {
             commands::play_tracks,
             commands::set_volume,
             commands::set_bass,
+            commands::sleep_timer,
+            commands::set_sleep_timer,
+            commands::cancel_sleep_timer,
             commands::get_settings,
             commands::account_email,
             commands::account_sign_in,
@@ -129,6 +156,7 @@ pub fn run() {
             commands::resume_play,
             commands::remote_devices,
             commands::remote_send,
+            commands::account_delete,
             commands::set_name,
             commands::favorites,
             commands::favorite_ids,
@@ -160,6 +188,7 @@ pub fn run() {
             commands::add_source,
             commands::remove_source,
             commands::search_source,
+            commands::set_prefer_saavn,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
@@ -192,13 +221,13 @@ fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>, lib: Arc<Li
 }
 
 /// Le lecteur de ce PC, tel que les autres appareils du compte le voient et le commandent. Pendant une session à
-/// plusieurs, il ne se montre pas : la musique est celle de tout le monde.
+/// plusieurs, il ne se montre pas : la musique est celle de tout le monde. Ni pendant un blind test : le titre est caché.
 struct RemotePlayer(Controller);
 
 impl unison_sync::remote::Player for RemotePlayer {
     fn playing(&self) -> Option<unison_sync::resume::Playing> {
         let snap = self.0.snapshot();
-        let item = snap.anchor.item.as_ref().filter(|_| !snap.shared())?;
+        let item = snap.anchor.item.as_ref().filter(|_| !snap.shared() && !self.0.in_blind_test())?;
         Some(unison_sync::resume::Playing {
             track: item.track.clone(),
             position_ms: snap.anchor.position_at(self.0.host_now()).max(0),
@@ -209,7 +238,7 @@ impl unison_sync::remote::Player for RemotePlayer {
     fn perform(&self, action: unison_sync::remote::Action) {
         use unison_core::protocol::Cmd;
         use unison_sync::remote::Action;
-        if self.0.snapshot().shared() {
+        if self.0.snapshot().shared() || self.0.in_blind_test() {
             return;
         }
         self.0.dispatch(match action {
@@ -236,7 +265,7 @@ fn start_playback_share(ctl: Controller, account: Arc<unison_net::account::Accou
             }
             let snap = ctl.snapshot();
             // À plusieurs, c'est l'écoute de la session, pas la sienne.
-            let (Some(item), false) = (snap.anchor.item.as_ref(), snap.shared()) else { continue };
+            let (Some(item), false) = (snap.anchor.item.as_ref(), snap.shared() || ctl.in_blind_test()) else { continue };
             let mut now = unison_sync::resume::Playing {
                 track: item.track.clone(),
                 position_ms: snap.anchor.position_at(ctl.host_now()).max(0),

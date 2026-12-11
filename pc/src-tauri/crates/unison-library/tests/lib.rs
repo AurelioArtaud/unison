@@ -68,3 +68,42 @@ fn saved_subs_downloads_search() {
     assert_eq!(found.len(), 1);
     assert_eq!(l.search_tracks("Art", 10).unwrap().len(), 2);
 }
+
+#[test]
+fn every_play_is_logged_for_wrapped() {
+    let lib = Library::in_memory().unwrap();
+    let track = unison_core::model::Track { id: "a".into(), title: "A".into(), artist: "X".into(), duration_ms: 1_000, ..Default::default() };
+    lib.record_play(&track, None, false).unwrap();
+    lib.record_play(&track, None, false).unwrap();
+    // L'historique regroupe, le journal garde chaque écoute.
+    assert_eq!(lib.history(10).unwrap().len(), 1);
+    let events = lib.play_events().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!((events[0].track_id.as_str(), events[0].artist.as_str()), ("a", "X"));
+    lib.clear_history().unwrap();
+    assert!(lib.play_events().unwrap().is_empty());
+}
+
+/// A database created by the first Wrapped build has play_event without device/seq: it must open,
+/// keep its plays, and record new ones once each.
+#[test]
+fn upgrades_a_wrapped_play_log_and_records_each_play_once() {
+    let path = std::env::temp_dir().join(format!("unison-lib-upgrade-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    {
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
+             INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES ('old', 'Old', 'A', '', '', 1000, 1);",
+        )
+        .unwrap();
+    }
+    let lib = unison_library::Library::open(&path).unwrap();
+    assert_eq!(lib.play_events().unwrap().len(), 1);
+    let t = unison_core::model::Track { id: "new".into(), title: "New".into(), artist: "B".into(), duration_ms: 2000, ..Default::default() };
+    lib.record_play(&t, None, false).unwrap();
+    assert_eq!(lib.play_events().unwrap().iter().filter(|e| e.track_id == "new").count(), 1);
+    assert_eq!(lib.local_events_after(0, 10).unwrap().len(), 2);
+    drop(lib);
+    let _ = std::fs::remove_file(&path);
+}

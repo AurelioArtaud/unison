@@ -1,6 +1,7 @@
 package fr.lulu.unison.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -35,7 +38,10 @@ import fr.lulu.unison.ui.theme.Radius
 import fr.lulu.unison.ui.theme.Type
 import kotlinx.coroutines.launch
 
-/** Page « Compte Unison » : se connecter, créer un compte, se déconnecter. */
+/** Where the privacy policy lives (French; the page links to its English version). */
+private const val PRIVACY_URL = "https://unison.lthb.fr/confidentialite/"
+
+/** Page « Compte Unison » : se connecter, créer un compte, se déconnecter, supprimer son compte. */
 @Composable
 fun UnisonAccountPanel(vm: AppViewModel) {
     val session by vm.account.session.collectAsStateWithLifecycle()
@@ -44,6 +50,8 @@ fun UnisonAccountPanel(vm: AppViewModel) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
 
     fun submit(create: Boolean) {
         busy = true
@@ -53,7 +61,7 @@ fun UnisonAccountPanel(vm: AppViewModel) {
             busy = false
             when (result) {
                 AccountResult.SignedIn -> password = ""
-                AccountResult.ConfirmEmail -> message = "Regarde tes e-mails : clique sur le lien reçu, puis reviens te connecter."
+                AccountResult.ConfirmEmail -> message = "Regarde tes e-mails et ouvre le lien reçu sur ce téléphone : tu seras connecté automatiquement."
                 is AccountResult.Failed -> message = result.message
             }
         }
@@ -80,7 +88,31 @@ fun UnisonAccountPanel(vm: AppViewModel) {
             Spacer(Modifier.height(14.dp))
             PrimaryButton("Synchroniser maintenant", { scope.launch { vm.librarySync.run() } }, Modifier.fillMaxWidth(), enabled = !sync.busy)
             Spacer(Modifier.height(10.dp))
-            GlassButton("Se déconnecter", { scope.launch { vm.account.signOut() } }, Modifier.fillMaxWidth(), tint = Ink.Danger)
+            GlassButton("Se déconnecter", { scope.launch { vm.account.signOut() } }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            if (!confirmDelete) {
+                GlassButton("Supprimer mon compte", { confirmDelete = true }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+            } else {
+                Text(
+                    "Ton compte et tout ce qui a été synchronisé (historique, favoris, playlists) seront effacés du serveur, " +
+                        "définitivement. Ce qui est sur ce téléphone reste.",
+                    style = Type.Caption, color = Ink.Secondary,
+                )
+                Spacer(Modifier.height(10.dp))
+                GlassButton(if (busy) "Suppression…" else "Supprimer définitivement", {
+                    busy = true
+                    scope.launch {
+                        val result = vm.account.deleteAccount()
+                        busy = false
+                        confirmDelete = false
+                        message = if (result is AccountResult.Failed) result.message else "Compte supprimé."
+                    }
+                }, Modifier.fillMaxWidth(), tint = Ink.Danger, enabled = !busy)
+                Spacer(Modifier.height(10.dp))
+                GlassButton("Annuler", { confirmDelete = false }, Modifier.fillMaxWidth(), enabled = !busy)
+            }
+            message?.let { Text(it, style = Type.Caption, color = Ink.Secondary, modifier = Modifier.padding(top = 10.dp)) }
+            PrivacyLink { uri.openUri(PRIVACY_URL) }
         } else {
             val ready = !busy && '@' in email && password.length >= 6
             Field(email, { email = it.trim() }, "E-mail", KeyboardType.Email)
@@ -91,6 +123,12 @@ fun UnisonAccountPanel(vm: AppViewModel) {
             PrimaryButton(if (busy) "Connexion…" else "Se connecter", { submit(create = false) }, Modifier.fillMaxWidth(), enabled = ready)
             Spacer(Modifier.height(10.dp))
             GlassButton("Créer un compte", { submit(create = true) }, Modifier.fillMaxWidth(), enabled = ready)
+            Text(
+                "Le compte sert à retrouver ton historique, tes favoris et tes playlists sur tes autres appareils. " +
+                    "En le créant, tu acceptes la politique de confidentialité. Sans compte, rien ne quitte ton téléphone.",
+                style = Type.Caption, color = Ink.Tertiary, modifier = Modifier.padding(top = 12.dp),
+            )
+            PrivacyLink { uri.openUri(PRIVACY_URL) }
         }
     }
 }
@@ -110,4 +148,14 @@ private fun Field(value: String, onChange: (String) -> Unit, hint: String, type:
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+@Composable
+private fun PrivacyLink(open: () -> Unit) {
+    Text(
+        "Politique de confidentialité",
+        style = Type.Caption.copy(textDecoration = TextDecoration.Underline),
+        color = Ink.Accent,
+        modifier = Modifier.padding(top = 10.dp).clickable(onClick = open),
+    )
 }
