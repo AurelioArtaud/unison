@@ -5,6 +5,7 @@ mod downloads;
 mod mpris;
 mod palette;
 mod settings;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -91,6 +92,8 @@ pub fn run() {
             commands::blind_start,
             commands::blind_clip,
             commands::blind_end,
+            update::check_update,
+            update::install_update,
             commands::search,
             commands::suggestions,
             commands::home,

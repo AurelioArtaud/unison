@@ -5,3 +5,4 @@ pub mod matcher;
 pub mod parser;
 pub mod resolve;
 pub mod saavn;
+pub mod update;

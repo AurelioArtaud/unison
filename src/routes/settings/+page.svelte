@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
+  import { update } from "$lib/update.svelte";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
@@ -10,6 +12,8 @@
   const levels = ["Désactivé", "Léger", "Modéré", "Fort", "Très fort", "Maximum"];
   let name = $state("");
   let importing = $state(false);
+  let version = $state("");
+  getVersion().then((v) => (version = v)).catch(() => {});
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
   let srcs = $state<api.SourceCfg[]>([]);
@@ -121,7 +125,8 @@
 
     <section class="card glass about">
       <h2>À propos</h2>
-      <p class="muted">Unison pour Linux · version 0.1 · logiciel libre sous licence GPL-3.0.</p>
+      <p class="muted">Unison pour Linux{#if version} · version {version}{/if} · logiciel libre sous licence GPL-3.0.</p>
+      <button class="btn" onclick={() => update.check(true)} disabled={update.checking}>{update.checking ? "Recherche…" : "Rechercher une mise à jour"}</button>
     </section>
   {/if}
 </div>
