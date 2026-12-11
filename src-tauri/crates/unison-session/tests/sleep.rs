@@ -117,3 +117,15 @@ fn opening_a_session_cancels_timer() {
     assert_eq!(c.sleep_timer(), None);
     unison_session::host_stop(&c);
 }
+
+#[test]
+fn track_end_on_the_last_track_does_not_stay_armed() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (c, _d) = playing(&rt, "last");
+    // Dernier titre de la file : rien ne suit.
+    let t = |id: &str| Track { id: id.into(), title: id.into(), artist: "x".into(), duration_ms: 2_000, ..Default::default() };
+    c.dispatch(Cmd::PlayAll { tracks: vec![t("a"), t("b")], index: 1, shuffle: false });
+    assert!(wait(|| current(&c) == "b" && c.current_position().is_some_and(|(_, ms)| ms > 200), 5), "b ne démarre pas");
+    c.set_sleep_timer(SleepTimer::TrackEnd);
+    assert!(wait(|| c.sleep_timer().is_none(), 6), "le minuteur reste armé après la fin de la file");
+}

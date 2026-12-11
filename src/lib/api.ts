@@ -22,7 +22,7 @@ export const playTracks = (tracks: Track[], index = 0, shuffle = false, ctx: Pla
 export const setVolume = (volume: number) => invoke<void>("set_volume", { volume });
 export const setBass = (level: number) => invoke<void>("set_bass", { level });
 export const sleepTimer = () => invoke<import("./types").SleepStatus | null>("sleep_timer");
-export const setSleepTimer = (minutes: number | null) => invoke<void>("set_sleep_timer", { minutes });
+export const setSleepTimer = (minutes: number | null) => invoke<boolean>("set_sleep_timer", { minutes });
 export const cancelSleepTimer = () => invoke<void>("cancel_sleep_timer");
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });

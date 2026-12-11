@@ -242,11 +242,12 @@ impl Controller {
     }
 
     /// Arme (ou remplace) le minuteur. Seulement en écoute seul : à plusieurs, une pause couperait tout le monde.
-    pub fn set_sleep_timer(&self, timer: SleepTimer) {
+    /// Renvoie `false` (sans rien armer) quand on écoute à plusieurs.
+    pub fn set_sleep_timer(&self, timer: SleepTimer) -> bool {
         {
             let mut st = self.st.lock().unwrap();
             if !Self::alone(&st) {
-                return;
+                return false;
             }
             st.sleep = Some(timer);
             self.engine.set_volume(st.volume * timer.gain(system_now()));
@@ -258,6 +259,7 @@ impl Controller {
         }
         (self.ui)(UiEvent::Sleep { timer: Some(timer.into()) });
         self.reconcile();
+        true
     }
 
     pub fn cancel_sleep_timer(&self) {

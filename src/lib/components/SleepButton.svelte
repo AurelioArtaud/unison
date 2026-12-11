@@ -29,10 +29,14 @@
     return `${h ? `${h}:` : ""}${mm}:${String(s % 60).padStart(2, "0")}`;
   }
 
-  function start(minutes: number | null) {
-    api.setSleepTimer(minutes);
-    player.toast(minutes === null ? "La musique s'arrêtera à la fin du titre" : `La musique s'arrêtera dans ${minutes} min`);
+  async function start(minutes: number | null) {
     open = false;
+    // Refusé à plusieurs : une pause couperait tout le monde.
+    if (!(await api.setSleepTimer(minutes))) {
+      player.toast("Le minuteur n'est disponible qu'en écoute seul");
+      return;
+    }
+    player.toast(minutes === null ? "La musique s'arrêtera à la fin du titre" : `La musique s'arrêtera dans ${minutes} min`);
   }
 
   function submit(e: SubmitEvent) {

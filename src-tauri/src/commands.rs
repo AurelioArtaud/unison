@@ -101,11 +101,11 @@ pub fn sleep_timer(s: State<'_, AppState>) -> Option<SleepStatus> {
 
 /// `minutes` absent : arrêt à la fin du titre en cours.
 #[tauri::command]
-pub fn set_sleep_timer(s: State<'_, AppState>, minutes: Option<u32>) {
+pub fn set_sleep_timer(s: State<'_, AppState>, minutes: Option<u32>) -> bool {
     s.ctl.set_sleep_timer(match minutes {
         Some(m) => SleepTimer::in_minutes(m, system_now()),
         None => SleepTimer::TrackEnd,
-    });
+    })
 }
 
 #[tauri::command]
