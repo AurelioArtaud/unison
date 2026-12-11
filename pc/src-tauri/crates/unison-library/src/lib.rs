@@ -27,8 +27,6 @@ CREATE TABLE IF NOT EXISTS playlist_track (rowId INTEGER PRIMARY KEY AUTOINCREME
 CREATE INDEX IF NOT EXISTS index_playlist_track_pid ON playlist_track (pid);
 CREATE TABLE IF NOT EXISTS saved (browseId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT NOT NULL, thumbnail TEXT NOT NULL, isAlbum INTEGER NOT NULL, addedAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS download (trackId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL, state INTEGER NOT NULL, bytes INTEGER NOT NULL, totalBytes INTEGER NOT NULL, itag INTEGER NOT NULL, loudnessDb REAL, addedAt INTEGER NOT NULL, sourceId TEXT NOT NULL DEFAULT 'yt', codec TEXT, bitrateKbps INTEGER, sampleRate INTEGER, bitDepth INTEGER);
-CREATE TABLE IF NOT EXISTS play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS index_play_event_playedAt ON play_event (playedAt);
 CREATE TABLE IF NOT EXISTS subscription (browseId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, thumbnail TEXT NOT NULL, addedAt INTEGER NOT NULL);
 ";
 
@@ -82,7 +80,7 @@ pub struct HistoryEntry {
 /// Une écoute datée, pour le Wrapped (l'historique ne garde qu'une ligne par titre).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct PlayEvent {
+pub struct WrappedPlay {
     pub track_id: String,
     pub title: String,
     pub artist: String,
@@ -124,6 +122,7 @@ pub struct PlayEvent {
 const EVENT_SCHEMA: &str = "
 CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, device TEXT NOT NULL DEFAULT '', seq INTEGER, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
 CREATE UNIQUE INDEX index_play_event_device_seq ON play_event (device, seq);
+CREATE INDEX index_play_event_playedAt ON play_event (playedAt);
 INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM history ORDER BY playedAt;
 ";
 
@@ -168,6 +167,19 @@ impl Library {
         let has_events: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'play_event'", [], |r| r.get(0))?;
         if has_events == 0 {
             c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}COMMIT;"))?;
+        } else {
+            // A first version of the Wrapped created play_event without device/seq: add them in place.
+            let has_device: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('play_event') WHERE name = 'device'", [], |r| r.get(0))?;
+            if has_device == 0 {
+                c.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE play_event ADD COLUMN device TEXT NOT NULL DEFAULT '';
+                     ALTER TABLE play_event ADD COLUMN seq INTEGER;
+                     CREATE UNIQUE INDEX IF NOT EXISTS index_play_event_device_seq ON play_event (device, seq);
+                     CREATE INDEX IF NOT EXISTS index_play_event_playedAt ON play_event (playedAt);
+                     COMMIT;",
+                )?;
+            }
         }
         Ok(Self { db: Mutex::new(c), revision: Default::default() })
     }
@@ -267,10 +279,6 @@ impl Library {
                     params![n.ctx.key, n.ctx.kind, n.ctx.title, n.ctx.subtitle, n.ctx.thumbnail, n.last_at, n.heat, n.heat_at],
                 )?;
             }
-            c.execute(
-                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
-                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
-            )?;
             c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
             c.execute("DELETE FROM play_context WHERE key NOT IN (SELECT key FROM play_context ORDER BY lastAt DESC LIMIT 60)", [])?;
             Ok(())
@@ -317,11 +325,11 @@ impl Library {
     }
 
     /// Toutes les écoutes, de la plus ancienne à la plus récente.
-    pub fn play_events(&self) -> Result<Vec<PlayEvent>> {
+    pub fn play_events(&self) -> Result<Vec<WrappedPlay>> {
         self.with(|c| {
             c.prepare("SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM play_event ORDER BY playedAt, id")?
                 .query_map([], |r| {
-                    Ok(PlayEvent { track_id: r.get(0)?, title: r.get(1)?, artist: r.get(2)?, album: r.get(3)?, cover: r.get(4)?, duration_ms: r.get(5)?, played_at: r.get(6)? })
+                    Ok(WrappedPlay { track_id: r.get(0)?, title: r.get(1)?, artist: r.get(2)?, album: r.get(3)?, cover: r.get(4)?, duration_ms: r.get(5)?, played_at: r.get(6)? })
                 })?
                 .collect()
         })

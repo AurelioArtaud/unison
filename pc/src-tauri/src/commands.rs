@@ -361,7 +361,7 @@ pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus
 // ---- wrapped ----
 
 #[tauri::command]
-pub fn wrapped_events(s: State<'_, AppState>) -> R<Vec<PlayEvent>> {
+pub fn wrapped_events(s: State<'_, AppState>) -> R<Vec<WrappedPlay>> {
     s.lib.play_events().map_err(e)
 }
 
