@@ -6,6 +6,7 @@ mod local;
 mod mpris;
 mod palette;
 mod settings;
+mod update;
 
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
@@ -104,6 +105,8 @@ pub fn run() {
             local::local_include_folder,
             local::local_hide,
             local::local_restore,
+            update::check_update,
+            update::install_update,
             commands::search,
             commands::suggestions,
             commands::home,
