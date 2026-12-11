@@ -21,6 +21,9 @@ export const playTracks = (tracks: Track[], index = 0, shuffle = false, ctx: Pla
   invoke<void>("play_tracks", { tracks, index, shuffle, ctx });
 export const setVolume = (volume: number) => invoke<void>("set_volume", { volume });
 export const setBass = (level: number) => invoke<void>("set_bass", { level });
+export const sleepTimer = () => invoke<import("./types").SleepStatus | null>("sleep_timer");
+export const setSleepTimer = (minutes: number | null) => invoke<boolean>("set_sleep_timer", { minutes });
+export const cancelSleepTimer = () => invoke<void>("cancel_sleep_timer");
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
@@ -73,4 +76,5 @@ export interface SourceCfg { id: string; name: string; base: string }
 export const sources = () => invoke<SourceCfg[]>("sources");
 export const addSource = (url: string) => invoke<SourceCfg>("add_source", { url });
 export const removeSource = (id: string) => invoke<void>("remove_source", { id });
+export const setPreferSaavn = (enabled: boolean) => invoke<import("./types").Settings>("set_prefer_saavn", { enabled });
 export const searchSource = (id: string, query: string) => invoke<Track[]>("search_source", { id, query });

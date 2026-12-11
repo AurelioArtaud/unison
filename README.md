@@ -7,10 +7,13 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Recherche, accueil, albums, artistes et playlists YouTube Music, sans compte.
 - Lecteur audio natif (symphonia + cpal) : lecture sans coupure, saut, basses renforcées, rattrapage de vitesse pour rester calé.
 - **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v3, compatible avec l'app Android.
+- **Sélection multiple** : Ctrl + clic ou Maj + clic sur des titres pour les lire, les mettre dans la file, les favoris ou une playlist, les télécharger ou les retirer.
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
 - Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
+- **Minuteur de sommeil** : arrêt après 5 à 60 minutes, une durée au choix (jusqu'à 12 h) ou à la fin du titre. En écoute seul uniquement.
 - **Discord Rich Presence** : active-la dans Paramètres > Discord (Discord doit être ouvert).
+- **JioSaavn** intégré : recherche directe, et au choix (Paramètres > Source de lecture) lecture des titres depuis JioSaavn quand il les a, avec repli sur YouTube Music.
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.

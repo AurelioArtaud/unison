@@ -145,6 +145,7 @@ export interface Settings {
   volume: number;
   ytDlp: string;
   dataSaver: boolean;
+  preferSaavn: boolean;
   accent: string | null;
   discordEnabled: boolean;
   tray: boolean;
@@ -179,6 +180,10 @@ export type UiEvent =
   | { type: "state"; snapshot: Snapshot }
   | { type: "position"; uid: string | null; positionMs: number; playing: boolean; loading: boolean }
   | { type: "error"; message: string }
-  | { type: "together"; status: TogetherStatus };
+  | { type: "together"; status: TogetherStatus }
+  | { type: "sleep"; timer: SleepStatus | null };
+
+/** endsAtMs null : arrêt à la fin du titre en cours. */
+export interface SleepStatus { endsAtMs: number | null }
 
 export type TogetherStatus = { state: "idle" } | { state: string; [k: string]: unknown };
