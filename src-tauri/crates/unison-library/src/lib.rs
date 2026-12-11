@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS playlist_track (rowId INTEGER PRIMARY KEY AUTOINCREME
 CREATE INDEX IF NOT EXISTS index_playlist_track_pid ON playlist_track (pid);
 CREATE TABLE IF NOT EXISTS saved (browseId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT NOT NULL, thumbnail TEXT NOT NULL, isAlbum INTEGER NOT NULL, addedAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS download (trackId TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, explicit INTEGER NOT NULL, state INTEGER NOT NULL, bytes INTEGER NOT NULL, totalBytes INTEGER NOT NULL, itag INTEGER NOT NULL, loudnessDb REAL, addedAt INTEGER NOT NULL, sourceId TEXT NOT NULL DEFAULT 'yt', codec TEXT, bitrateKbps INTEGER, sampleRate INTEGER, bitDepth INTEGER);
+CREATE TABLE IF NOT EXISTS play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS index_play_event_playedAt ON play_event (playedAt);
 CREATE TABLE IF NOT EXISTS subscription (browseId TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, thumbnail TEXT NOT NULL, addedAt INTEGER NOT NULL);
 ";
 
@@ -75,6 +77,19 @@ pub struct HistoryEntry {
     pub heat: f64,
     pub heat_at: i64,
     pub ctx: Option<String>,
+}
+
+/// Une écoute datée, pour le Wrapped (l'historique ne garde qu'une ligne par titre).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayEvent {
+    pub track_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub cover: String,
+    pub duration_ms: i64,
+    pub played_at: i64,
 }
 
 pub mod download_state {
@@ -186,6 +201,10 @@ impl Library {
         let now = now();
         let key = if radio { Some(frecency::RADIO.to_string()) } else { ctx.map(|c| c.key.clone()) };
         self.with(|c| {
+            c.execute(
+                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
+                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
+            )?;
             let old: Option<(i64, f64, i64)> = c
                 .query_row("SELECT plays, heat, heatAt FROM history WHERE trackId = ?", [&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .optional()?;
@@ -247,9 +266,21 @@ impl Library {
         })
     }
 
+    /// Toutes les écoutes, de la plus ancienne à la plus récente.
+    pub fn play_events(&self) -> Result<Vec<PlayEvent>> {
+        self.with(|c| {
+            c.prepare("SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM play_event ORDER BY playedAt, id")?
+                .query_map([], |r| {
+                    Ok(PlayEvent { track_id: r.get(0)?, title: r.get(1)?, artist: r.get(2)?, album: r.get(3)?, cover: r.get(4)?, duration_ms: r.get(5)?, played_at: r.get(6)? })
+                })?
+                .collect()
+        })
+    }
+
     pub fn clear_history(&self) -> Result<()> {
         self.with(|c| {
             c.execute("DELETE FROM history", [])?;
+            c.execute("DELETE FROM play_event", [])?;
             c.execute("DELETE FROM play_context", [])?;
             Ok(())
         })

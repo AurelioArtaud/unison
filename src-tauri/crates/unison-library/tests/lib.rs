@@ -68,3 +68,18 @@ fn saved_subs_downloads_search() {
     assert_eq!(found.len(), 1);
     assert_eq!(l.search_tracks("Art", 10).unwrap().len(), 2);
 }
+
+#[test]
+fn every_play_is_logged_for_wrapped() {
+    let lib = Library::in_memory().unwrap();
+    let track = unison_core::model::Track { id: "a".into(), title: "A".into(), artist: "X".into(), duration_ms: 1_000, ..Default::default() };
+    lib.record_play(&track, None, false).unwrap();
+    lib.record_play(&track, None, false).unwrap();
+    // L'historique regroupe, le journal garde chaque écoute.
+    assert_eq!(lib.history(10).unwrap().len(), 1);
+    let events = lib.play_events().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!((events[0].track_id.as_str(), events[0].artist.as_str()), ("a", "X"));
+    lib.clear_history().unwrap();
+    assert!(lib.play_events().unwrap().is_empty());
+}

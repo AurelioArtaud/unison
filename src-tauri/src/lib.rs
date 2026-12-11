@@ -105,6 +105,7 @@ pub fn run() {
             local::local_include_folder,
             local::local_hide,
             local::local_restore,
+            commands::wrapped_events,
             update::check_update,
             update::install_update,
             commands::search,
