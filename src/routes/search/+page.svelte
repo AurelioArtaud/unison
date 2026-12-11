@@ -26,7 +26,7 @@
   let input: HTMLInputElement;
 
   $effect(() => { input?.focus(); });
-  $effect(() => { api.sources().then((v) => (srcList = v)); });
+  $effect(() => { api.sources().then((v) => (srcList = [{ id: "saavn", name: "JioSaavn", base: "" }, ...v])); });
 
   function typing() {
     clearTimeout(timer);

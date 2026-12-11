@@ -75,6 +75,7 @@ pub fn run() {
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
+            ctl.set_saavn(s.prefer_saavn, s.data_saver);
             let local = Arc::new(unison_library::local::LocalMusic::open(data_dir.join("local.json"), data_dir.join("covers")));
             let files = local.clone();
             ctl.set_local_files(Arc::new(move |id| files.path_of(id)));
@@ -118,6 +119,9 @@ pub fn run() {
             commands::play_tracks,
             commands::set_volume,
             commands::set_bass,
+            commands::sleep_timer,
+            commands::set_sleep_timer,
+            commands::cancel_sleep_timer,
             commands::get_settings,
             commands::set_name,
             commands::favorites,
@@ -150,6 +154,7 @@ pub fn run() {
             commands::add_source,
             commands::remove_source,
             commands::search_source,
+            commands::set_prefer_saavn,
             commands::set_discord,
             commands::import_csv,
             commands::download_tracks,
