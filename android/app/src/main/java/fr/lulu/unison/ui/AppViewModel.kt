@@ -458,6 +458,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     }
 
+    /** L'appareil à piloter : un autre qui joue, ou, si rien ne joue ici, un autre en pause. */
+    val remoteDevice: StateFlow<fr.lulu.unison.account.Remote.Device?> by lazy {
+        kotlinx.coroutines.flow.combine(graph.remote.devices, sessions.snapshot) { devices, s ->
+            if (s.shared) null else devices.firstOrNull { it.track != null && (it.playing || !s.anchor.playing) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    }
+
+    fun remoteSend(device: String, action: fr.lulu.unison.account.Remote.Action) = graph.remote.send(device, action)
+
+    /** Fait venir ici ce que joue [device], et le met en pause là-bas. */
+    fun listenHere(device: fr.lulu.unison.account.Remote.Device) = viewModelScope.launch {
+        val track = device.track ?: return@launch
+        graph.librarySync.takeOver(device.id)
+        graph.remote.send(device.id, fr.lulu.unison.account.Remote.Action.Pause)
+        graph.sessions.local.playAt(track, device.positionMs)
+        graph.librarySync.publishPlayback(fr.lulu.unison.account.Resume.Playing(track, device.positionMs, true), "téléphone")
+    }
+
     fun dismissResume(trackId: String) { dismissedResume.value = trackId }
 
     fun resumeHere() = viewModelScope.launch {
@@ -465,6 +483,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val offer = graph.librarySync.remotePlayback()
         if (offer == null) toast("Plus rien à reprendre") else {
             graph.librarySync.takeOver(offer.device)
+            // S'il est joignable en direct, il se met en pause immédiatement.
+            graph.remote.send(offer.device, fr.lulu.unison.account.Remote.Action.Pause)
             graph.sessions.local.playAt(offer.track, offer.positionMs)
             // L'autre appareil est prévenu tout de suite, sans attendre le prochain envoi.
             graph.librarySync.publishPlayback(fr.lulu.unison.account.Resume.Playing(offer.track, offer.positionMs, true), "téléphone")

@@ -43,6 +43,7 @@ import fr.lulu.unison.ui.kawarp.KawarpBlur
 import fr.lulu.unison.account.Account
 import fr.lulu.unison.account.DeviceSyncStore
 import fr.lulu.unison.account.LibrarySync
+import fr.lulu.unison.account.Remote
 import fr.lulu.unison.account.Resume
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.sync.PcSync
@@ -136,6 +137,8 @@ class AppGraph(private val app: Application) {
     /** Synchro des écoutes avec l'application Unison d'un ordinateur, sur le réseau local. */
     /** Historique, favoris et playlists synchronisés avec le compte. */
     val librarySync = LibrarySync(File(app.noBackupFilesDir, "account-sync.json"), account, DeviceSyncStore(library, wrapped), http, prefs.deviceId)
+    /** Les autres appareils du compte, à voir et à piloter en direct. */
+    val remote = Remote(account, http, prefs.deviceId, "téléphone")
     val pcSync = PcSync(scope, File(app.noBackupFilesDir, "pc-sync.json"), library, wrapped, prefs.deviceId) { prefs.current().name }
     /** D'où vient la file en cours (playlist, album…), pour l'historique et l'accueil. */
     val nowPlaying = NowPlayingContext(File(app.noBackupFilesDir, "now-playing.json"))
@@ -164,6 +167,32 @@ class AppGraph(private val app: Application) {
         playback.start()
         startLocalMusic()
         autoQueue.start()
+        // Compte : les autres appareils voient ce qui joue ici et peuvent le piloter. À plusieurs ou en blind test, le
+        // téléphone ne se montre pas : la musique n'est pas seulement la sienne.
+        scope.launch {
+            remote.run(object : Remote.Player {
+                private fun mine() = sessions.snapshot.value.let { !it.shared && it.blind == null && sessions.listenHere.value }
+
+                override fun playing(): Resume.Playing? {
+                    val s = sessions.snapshot.value
+                    val item = s.anchor.item?.takeIf { mine() } ?: return null
+                    return Resume.Playing(item.track, s.anchor.positionAt(sessions.hostNow()).coerceAtLeast(0), s.anchor.playing)
+                }
+
+                override fun perform(action: Remote.Action) {
+                    if (!mine()) return
+                    sessions.send(
+                        when (action) {
+                            Remote.Action.Play -> Cmd.Resume
+                            Remote.Action.Pause -> Cmd.Pause
+                            Remote.Action.Next -> Cmd.Skip
+                            Remote.Action.Previous -> Cmd.Previous
+                            is Remote.Action.Seek -> Cmd.Seek(action.positionMs)
+                        }
+                    )
+                }
+            })
+        }
         // Compte : on dit ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
         scope.launch {
             var publisher = Resume.Publisher()
