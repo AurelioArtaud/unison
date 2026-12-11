@@ -146,7 +146,8 @@ pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resum
 }
 
 #[tauri::command]
-pub fn resume_play(s: State<'_, AppState>, track: Track, position_ms: i64) {
+pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
+    s.sync.take_over(&device);
     s.ctl.play_at(track, position_ms);
 }
 

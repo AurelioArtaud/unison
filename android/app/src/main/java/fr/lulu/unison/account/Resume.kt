@@ -41,7 +41,7 @@ object Resume {
     data class Remote(val device: String, val deviceName: String, val track: Track, val positionMs: Long, val playing: Boolean, val changedAt: Long)
 
     /** Une écoute à reprendre ; [live] si l'autre appareil est en train de jouer. */
-    data class Offer(val track: Track, val positionMs: Long, val deviceName: String, val live: Boolean)
+    data class Offer(val device: String, val track: Track, val positionMs: Long, val deviceName: String, val live: Boolean)
 
     /** Ce qu'on peut proposer à l'appareil [me], ou null. */
     fun offer(r: Remote, me: String, at: Long): Offer? {
@@ -51,6 +51,6 @@ object Resume {
         val position = r.positionMs + if (live) age else 0
         // Presque fini : rien à reprendre.
         if (r.track.durationMs > 0 && position >= r.track.durationMs - JUMP_MS) return null
-        return Offer(r.track, position.coerceAtLeast(0), r.deviceName, live)
+        return Offer(r.device, r.track, position.coerceAtLeast(0), r.deviceName, live)
     }
 }

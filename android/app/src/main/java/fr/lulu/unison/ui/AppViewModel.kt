@@ -463,7 +463,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resumeHere() = viewModelScope.launch {
         // La position a pu avancer depuis l'affichage.
         val offer = graph.librarySync.remotePlayback()
-        if (offer == null) toast("Plus rien à reprendre") else graph.sessions.local.playAt(offer.track, offer.positionMs)
+        if (offer == null) toast("Plus rien à reprendre") else {
+            graph.librarySync.takeOver(offer.device)
+            graph.sessions.local.playAt(offer.track, offer.positionMs)
+        }
     }
 
     /** Une synchro qui vient de finir a pu apporter des écoutes : les Wrapped se recalculent. */

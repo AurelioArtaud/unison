@@ -55,6 +55,8 @@ pub struct Remote {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Offer {
+    /// L'appareil qui écoutait.
+    pub device: String,
     pub track: Track,
     pub position_ms: i64,
     pub device_name: String,
@@ -75,5 +77,5 @@ pub fn offer(r: Remote, me: &str, at: i64) -> Option<Offer> {
     if r.track.duration_ms > 0 && position >= r.track.duration_ms - JUMP_MS {
         return None;
     }
-    Some(Offer { track: r.track, position_ms: position.max(0), device_name: r.device_name, live, changed_at: r.changed_at })
+    Some(Offer { device: r.device, track: r.track, position_ms: position.max(0), device_name: r.device_name, live, changed_at: r.changed_at })
 }

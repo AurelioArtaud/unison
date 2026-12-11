@@ -24,7 +24,7 @@
     // La position a pu avancer depuis l'affichage.
     await check();
     if (!offer) return;
-    await api.resumePlay(offer.track, offer.positionMs);
+    await api.resumePlay(offer);
     offer = null;
   }
 

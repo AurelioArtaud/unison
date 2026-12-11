@@ -54,6 +54,8 @@ pub struct Syncer {
     key: String,
     http: reqwest::Client,
     lock: tokio::sync::Mutex<()>,
+    /// La dernière reprise faite ici : (appareil à qui on a pris l'écoute, quand).
+    takeover: std::sync::Mutex<Option<(String, i64)>>,
 }
 
 impl Syncer {
@@ -63,7 +65,7 @@ impl Syncer {
 
     pub fn with_server(account: Arc<Account>, library: Arc<Library>, state_path: PathBuf, device: String, rest: String, key: String) -> Self {
         let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().unwrap_or_default();
-        Self { account, library, state_path, device, rest, key, http, lock: Default::default() }
+        Self { account, library, state_path, device, rest, key, http, lock: Default::default(), takeover: Default::default() }
     }
 
     /// Une synchro complète. Ne fait rien si l'on n'est pas connecté.
@@ -97,8 +99,13 @@ impl Syncer {
     /// Dit au compte ce que joue cet appareil. Sans effet si l'on n'est pas connecté.
     pub async fn publish_playback(&self, now: &resume::Playing, device_name: &str) -> Result<(), String> {
         let Some(token) = self.account.access_token().await else { return Ok(()) };
+        let mut track = serde_json::to_value(short(&now.track)).map_err(text)?;
+        if let Some((from, at)) = self.takeover.lock().unwrap().clone() {
+            track["takeoverFrom"] = json!(from);
+            track["takeoverAt"] = json!(at);
+        }
         let row = json!({
-            "device": self.device, "device_name": cut(device_name, 64), "track": short(&now.track),
+            "device": self.device, "device_name": cut(device_name, 64), "track": track,
             "position_ms": now.position_ms.max(0), "playing": now.playing, "changed_at": now_ms(),
         });
         self.upsert(&token, "playback_state", "user_id", "merge-duplicates", &[row]).await
@@ -118,6 +125,21 @@ impl Syncer {
                 changed_at: number(r, "changed_at"),
             };
             resume::offer(remote, &self.device, now_ms())
+        }))
+    }
+
+    /// On vient de reprendre ici l'écoute de l'appareil `from` : il sera prié de se mettre en pause.
+    pub fn take_over(&self, from: &str) {
+        *self.takeover.lock().unwrap() = Some((from.to_owned(), now_ms()));
+    }
+
+    /// Un autre appareil a-t-il repris notre écoute depuis `after` ? Renvoie la date de cette reprise.
+    pub async fn taken_over(&self, after: i64) -> Result<Option<i64>, String> {
+        let Some(token) = self.account.access_token().await else { return Ok(None) };
+        let rows = self.get(&token, "playback_state", &[("select", "device,track".to_string())]).await?;
+        Ok(rows.first().and_then(|r| {
+            let at = number(&r["track"], "takeoverAt");
+            (string(r, "device") != self.device && string(&r["track"], "takeoverFrom") == self.device && at > after).then_some(at)
         }))
     }
 

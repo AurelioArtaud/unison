@@ -44,6 +44,7 @@ import fr.lulu.unison.account.Account
 import fr.lulu.unison.account.DeviceSyncStore
 import fr.lulu.unison.account.LibrarySync
 import fr.lulu.unison.account.Resume
+import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.sync.PcSync
 import fr.lulu.unison.update.UpdateManager
 import fr.lulu.unison.wrapped.WrappedLog
@@ -166,6 +167,8 @@ class AppGraph(private val app: Application) {
         // Compte : on dit ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
         scope.launch {
             var publisher = Resume.Publisher()
+            // Les reprises antérieures au lancement ne nous concernent plus.
+            var handled = System.currentTimeMillis() - 60_000
             while (true) {
                 delay(SHARE_PLAYBACK_TICK_MS)
                 if (account.session.value == null) { publisher = Resume.Publisher(); continue }
@@ -175,6 +178,14 @@ class AppGraph(private val app: Application) {
                 if (s.shared || s.blind != null || !sessions.listenHere.value) continue
                 val playing = Resume.Playing(item.track, s.anchor.positionAt(sessions.hostNow()).coerceAtLeast(0), s.anchor.playing)
                 val at = System.currentTimeMillis()
+                // Un autre appareil a repris l'écoute : on se met en pause, sans écraser ce qu'il annonce.
+                val takenAt = if (playing.playing) librarySync.takenOver(handled) else null
+                if (takenAt != null) {
+                    handled = takenAt
+                    sessions.send(Cmd.Pause)
+                    publisher.sent(playing.copy(playing = false), at)
+                    continue
+                }
                 if (publisher.due(playing, at) && librarySync.publishPlayback(playing, "téléphone")) publisher.sent(playing, at)
             }
         }
