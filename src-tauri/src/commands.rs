@@ -12,6 +12,7 @@ use unison_library::*;
 use unison_session::SleepStatus;
 use unison_net::innertube::SearchFilter;
 use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
+use unison_net::saavn;
 
 type R<T> = std::result::Result<T, String>;
 
@@ -321,7 +322,7 @@ pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus
 #[tauri::command]
 pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Vec<Track>) {
     for t in tracks {
-        s.downloads.enqueue(app.clone(), s.lib.clone(), s.ctl.resolver.clone(), s.ctl.yt.http().clone(), t);
+        s.downloads.enqueue(app.clone(), s.lib.clone(), s.ctl.resolver.clone(), (s.ctl.saavn.clone(), s.ctl.saavn_kbps()), s.ctl.yt.clone(), s.ctl.yt.http().clone(), t);
     }
 }
 
@@ -466,6 +467,13 @@ pub fn set_tray_and_cookies(s: State<'_, AppState>, tray: bool, browser: String)
 // ---- sources importées ----
 
 #[tauri::command]
+pub fn set_prefer_saavn(s: State<'_, AppState>, enabled: bool) -> Settings {
+    let out = s.settings.update(|c| c.prefer_saavn = enabled);
+    s.ctl.set_saavn(out.prefer_saavn, out.data_saver);
+    out
+}
+
+#[tauri::command]
 pub fn sources(s: State<'_, AppState>) -> Vec<crate::settings::SourceCfg> {
     s.settings.get().sources
 }
@@ -474,6 +482,9 @@ pub fn sources(s: State<'_, AppState>) -> Vec<crate::settings::SourceCfg> {
 pub async fn add_source(s: State<'_, AppState>, url: String) -> R<crate::settings::SourceCfg> {
     let base = unison_net::addon::check_base(&url)?;
     let m = unison_net::addon::AddonClient::new(s.ctl.yt.http().clone()).manifest(&base).await?;
+    if m.id == saavn::ID {
+        return Err("JioSaavn est déjà intégré à Unison".into());
+    }
     let cfg = crate::settings::SourceCfg { id: m.id, name: m.name, base };
     s.settings.update(|c| {
         c.sources.retain(|x| x.id != cfg.id);
@@ -489,6 +500,9 @@ pub fn remove_source(s: State<'_, AppState>, id: String) {
 
 #[tauri::command]
 pub async fn search_source(s: State<'_, AppState>, id: String, query: String) -> R<Vec<Track>> {
+    if id == saavn::ID {
+        return s.ctl.saavn.search(&query).await;
+    }
     let cfg = s.settings.get().sources.into_iter().find(|c| c.id == id).ok_or("Source inconnue")?;
     unison_net::addon::AddonClient::new(s.ctl.yt.http().clone()).search(&cfg.base, &cfg.id, &query).await
 }
