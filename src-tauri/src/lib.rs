@@ -105,6 +105,7 @@ pub fn run() {
             local::local_include_folder,
             local::local_hide,
             local::local_restore,
+            commands::wrapped_events,
             commands::blind_start,
             commands::blind_clip,
             commands::blind_end,
