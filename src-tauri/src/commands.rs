@@ -6,7 +6,10 @@ use unison_core::frecency::{self, PlayContext};
 use unison_core::lyrics::Lyrics;
 use unison_core::model::*;
 use unison_core::protocol::Cmd;
+use unison_core::session_logic::system_now;
+use unison_core::sleep_timer::SleepTimer;
 use unison_library::*;
+use unison_session::SleepStatus;
 use unison_net::innertube::SearchFilter;
 use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
 use unison_net::saavn;
@@ -90,6 +93,25 @@ pub fn play_tracks(s: State<'_, AppState>, tracks: Vec<Track>, index: i32, shuff
 pub fn set_volume(s: State<'_, AppState>, volume: f32) {
     s.ctl.set_volume(volume);
     s.settings.update(|c| c.volume = volume);
+}
+
+#[tauri::command]
+pub fn sleep_timer(s: State<'_, AppState>) -> Option<SleepStatus> {
+    s.ctl.sleep_timer()
+}
+
+/// `minutes` absent : arrêt à la fin du titre en cours.
+#[tauri::command]
+pub fn set_sleep_timer(s: State<'_, AppState>, minutes: Option<u32>) -> bool {
+    s.ctl.set_sleep_timer(match minutes {
+        Some(m) => SleepTimer::in_minutes(m, system_now()),
+        None => SleepTimer::TrackEnd,
+    })
+}
+
+#[tauri::command]
+pub fn cancel_sleep_timer(s: State<'_, AppState>) {
+    s.ctl.cancel_sleep_timer();
 }
 
 #[tauri::command]

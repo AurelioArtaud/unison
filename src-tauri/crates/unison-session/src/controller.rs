@@ -11,6 +11,7 @@ use unison_core::gapless;
 use unison_core::model::*;
 use unison_core::protocol::Cmd;
 use unison_core::session_logic::{system_now, SessionLogic};
+use unison_core::sleep_timer::SleepTimer;
 use unison_core::sync_policy::{self, SyncAction};
 use unison_library::Library;
 use unison_net::innertube::InnerTube;
@@ -25,6 +26,20 @@ pub enum UiEvent {
     Position { uid: Option<String>, position_ms: i64, playing: bool, loading: bool },
     Error { message: String },
     Together { status: crate::together::Status },
+    Sleep { timer: Option<SleepStatus> },
+}
+
+/// Minuteur armé : `ends_at_ms` est l'heure d'arrêt, ou `None` pour « à la fin du titre en cours ».
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SleepStatus {
+    pub ends_at_ms: Option<i64>,
+}
+
+impl From<SleepTimer> for SleepStatus {
+    fn from(t: SleepTimer) -> Self {
+        Self { ends_at_ms: t.ends_at_ms() }
+    }
 }
 
 pub type UiSink = Arc<dyn Fn(UiEvent) + Send + Sync>;
@@ -92,6 +107,9 @@ pub struct State {
     loading: bool,
     ctx: Option<PlayContext>,
     bass: usize,
+    /// Volume choisi par l'utilisateur, avant la baisse du minuteur de sommeil.
+    volume: f32,
+    sleep: Option<SleepTimer>,
 }
 
 #[derive(Clone)]
@@ -206,6 +224,8 @@ impl Controller {
             loading: false,
             ctx: None,
             bass: 0,
+            volume: 1.0,
+            sleep: None,
         };
         let c = Controller {
             st: Arc::new(Mutex::new(st)),
@@ -267,7 +287,75 @@ impl Controller {
     }
 
     pub fn set_volume(&self, v: f32) {
-        self.engine.set_volume(v);
+        let mut st = self.st.lock().unwrap();
+        st.volume = v;
+        let gain = st.sleep.map_or(1.0, |t| t.gain(system_now()));
+        self.engine.set_volume(v * gain);
+    }
+
+    // ---- minuteur de sommeil ----
+
+    pub fn sleep_timer(&self) -> Option<SleepStatus> {
+        self.st.lock().unwrap().sleep.map(Into::into)
+    }
+
+    /// Arme (ou remplace) le minuteur. Seulement en écoute seul : à plusieurs, une pause couperait tout le monde.
+    /// Renvoie `false` (sans rien armer) quand on écoute à plusieurs.
+    pub fn set_sleep_timer(&self, timer: SleepTimer) -> bool {
+        {
+            let mut st = self.st.lock().unwrap();
+            if !Self::alone(&st) {
+                return false;
+            }
+            st.sleep = Some(timer);
+            self.engine.set_volume(st.volume * timer.gain(system_now()));
+            if timer == SleepTimer::TrackEnd {
+                // Le titre suivant ne doit pas s'enchaîner, même s'il est déjà préparé.
+                st.preloaded = None;
+                self.engine.cancel_preload();
+            }
+        }
+        (self.ui)(UiEvent::Sleep { timer: Some(timer.into()) });
+        self.reconcile();
+        true
+    }
+
+    pub fn cancel_sleep_timer(&self) {
+        {
+            let mut st = self.st.lock().unwrap();
+            if st.sleep.take().is_none() {
+                return;
+            }
+            self.engine.set_volume(st.volume);
+        }
+        (self.ui)(UiEvent::Sleep { timer: None });
+        self.reconcile();
+    }
+
+    fn alone(st: &State) -> bool {
+        matches!(st.role, Role::Solo) && !st.snap.shared()
+    }
+
+    /// Baisse le son à l'approche de l'arrêt, puis met en pause ; annule le minuteur si on passe à plusieurs.
+    fn sleep_tick(&self) {
+        let (expired, shared) = {
+            let st = self.st.lock().unwrap();
+            let Some(timer) = st.sleep else { return };
+            let now = system_now();
+            let shared = !Self::alone(&st);
+            let expired = !shared && timer.due(now);
+            if !shared && !expired {
+                self.engine.set_volume(st.volume * timer.gain(now));
+            }
+            (expired, shared)
+        };
+        if expired {
+            // La pause d'abord : rendre le volume avant ferait entendre un éclat.
+            self.dispatch(Cmd::Pause);
+        }
+        if expired || shared {
+            self.cancel_sleep_timer();
+        }
     }
 
     pub fn set_bass(&self, level: usize) {
@@ -401,7 +489,8 @@ impl Controller {
         self.engine.set_playing(go);
 
         // Titre suivant : préparé à l'avance pour un enchaînement sans coupure.
-        match gapless::upcoming(&snap) {
+        let stop_here = st.sleep == Some(SleepTimer::TrackEnd);
+        match gapless::upcoming(&snap).filter(|_| !stop_here) {
             Some(next) if next.uid != uid || snap.repeat == RepeatMode::One => {
                 let have = st.preloaded.as_ref().map(|p| &p.1) == Some(&next.uid);
                 if !have && !st.failed_preload.contains(&next.uid) && st.cur.is_some() {
@@ -463,6 +552,7 @@ impl Controller {
 
     /// Appelé toutes les 25 ms : départ différé, dérive, secours de fin de titre, position affichée.
     fn tick(&self, emit: bool) {
+        self.sleep_tick();
         let mut action: Option<Box<dyn FnOnce(&Controller)>> = None;
         let mut position: Option<UiEvent> = None;
         {
@@ -532,15 +622,27 @@ impl Controller {
     }
 
     fn end_of(&self, uid: &str) {
-        let snap = {
+        let (snap, slept) = {
             let mut st = self.st.lock().unwrap();
-            let next = self.logic.ended(&st.snap, uid);
+            let mut next = self.logic.ended(&st.snap, uid);
             if next.version == st.snap.version {
                 return;
             }
+            let slept = st.sleep == Some(SleepTimer::TrackEnd) && Self::alone(&st);
+            if slept {
+                // La file avance, mais le titre suivant attend en pause.
+                next = self.logic.apply(&next, &Cmd::Pause, &st.me.id);
+                st.sleep = None;
+                st.cur = None;
+                st.preloaded = None;
+                self.engine.stop();
+            }
             st.snap = next.clone();
-            next
+            (next, slept)
         };
+        if slept {
+            (self.ui)(UiEvent::Sleep { timer: None });
+        }
         self.publish(snap);
     }
 

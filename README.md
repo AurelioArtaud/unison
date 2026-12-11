@@ -10,6 +10,7 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
 - Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
+- **Minuteur de sommeil** : arrêt après 5 à 60 minutes, une durée au choix (jusqu'à 12 h) ou à la fin du titre. En écoute seul uniquement.
 - **Discord Rich Presence** : active-la dans Paramètres > Discord (Discord doit être ouvert).
 - **JioSaavn** intégré : recherche directe, et au choix (Paramètres > Source de lecture) lecture des titres depuis JioSaavn quand il les a, avec repli sur YouTube Music.
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
