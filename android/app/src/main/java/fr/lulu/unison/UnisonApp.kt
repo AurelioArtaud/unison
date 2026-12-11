@@ -1,6 +1,11 @@
 package fr.lulu.unison
 
 import android.app.Application
+import android.util.Log
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -13,7 +18,9 @@ import fr.lulu.unison.artists.Subscriptions
 import fr.lulu.unison.importer.Importer
 import fr.lulu.unison.library.Library
 import fr.lulu.unison.library.LocalMusic
-import fr.lulu.unison.library.readAudioTags
+import fr.lulu.unison.library.MediaStoreAudio
+import fr.lulu.unison.youtube.SearchFilter
+import fr.lulu.unison.youtube.SongItem
 import fr.lulu.unison.library.NowPlayingContext
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.offline.Connectivity
@@ -48,7 +55,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -62,7 +75,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class AppGraph(app: Application) {
+class AppGraph(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -96,8 +109,9 @@ class AppGraph(app: Application) {
     /** JioSaavn intégrée à l'app, en complément de YouTube Music. */
     val saavn = SaavnSource(http, sourcePolicy, userAgent)
     private val mediaHttp: OkHttpClient = http.newBuilder().addNetworkInterceptor(streamGuard.interceptor).build()
-    /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
-    val localMusic = LocalMusic(File(app.filesDir, "local"), ::readAudioTags)
+    /** La musique des dossiers du téléphone choisis par l'utilisateur. */
+    val localMusic = LocalMusic(File(app.filesDir, "local"), MediaStoreAudio(app))
+    private val localChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Résolution des flux : YouTube Music, ou la source choisie dans les réglages. */
     val resolver = SourceResolver(
         youtube = YouTubeSource(youtube, catalog),
@@ -109,7 +123,7 @@ class AppGraph(app: Application) {
         },
         settings = { settings.value.let { ResolverSettings(it.activeSource, it.fallbackToYouTube) } },
         shared = { sessions.snapshot.value.shared },
-        localFile = localMusic::file,
+        localUri = localMusic::uri,
     )
     val library = Library(app)
     /** Chaque écoute, datée : la matière des Wrapped (mensuels et annuel). */
@@ -141,6 +155,7 @@ class AppGraph(app: Application) {
         }
         downloads.start()
         playback.start()
+        startLocalMusic()
         autoQueue.start()
         // Historique : chaque titre réellement lancé sur ce téléphone. Un titre sauté aussitôt (illisible), ou
         // jamais chargé (hors ligne et pas téléchargé), n'y entre pas.
@@ -166,7 +181,51 @@ class AppGraph(app: Application) {
         }
     }
 
+    /** Relit les dossiers de « Mes fichiers » (autorisation accordée, fichiers ajoutés…). */
+    fun rescanLocal() { localChanged.tryEmit(Unit) }
+
+    private fun startLocalMusic() {
+        // Android prévient quand un fichier audio apparaît, change ou disparaît.
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { localChanged.tryEmit(Unit) }
+        }
+        runCatching { app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer) }
+        // Les réglages lus sur le disque (pas la valeur par défaut d'avant lecture, qui viderait la liste).
+        val folders = prefs.settings.map { LocalMusic.simplify(it.localFolders) }.distinctUntilChanged()
+        scope.launch {
+            var chosen: Set<String>? = null
+            merge(folders.map { chosen = it }, localChanged.debounce(LOCAL_RESCAN_DEBOUNCE_MS)).collectLatest {
+                val c = chosen ?: return@collectLatest
+                runCatching { localMusic.scan(c) }.onFailure { Log.w("Unison", "scan des fichiers", it) }
+                enrichLocal()
+            }
+        }
+        // Réseau retrouvé, ou complément réactivé : on reprend ce qui manque.
+        scope.launch { connectivity.online.drop(1).filter { it }.collect { enrichLocal() } }
+        scope.launch { prefs.settings.map { it.enrichLocal }.distinctUntilChanged().drop(1).filter { it }.collect { enrichLocal() } }
+    }
+
+    private val enriching = kotlinx.coroutines.sync.Mutex()
+
+    /** Complète la pochette, l'artiste ou l'album qui manquent aux fichiers, d'après YouTube Music. */
+    private suspend fun enrichLocal() {
+        if (!settings.value.enrichLocal || !connectivity.online.value || !enriching.tryLock()) return
+        try {
+            val updated = withContext(Dispatchers.IO) {
+                localMusic.enrich { q -> catalog.search(q, SearchFilter.SONGS).filterIsInstance<SongItem>().map { it.track }.take(5) }
+            }
+            if (updated.isNotEmpty()) withContext(Dispatchers.IO) { updated.forEach { library.refreshTrack(it) } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Unison", "complément des fichiers", e)
+        } finally {
+            enriching.unlock()
+        }
+    }
+
     private companion object {
+        const val LOCAL_RESCAN_DEBOUNCE_MS = 2_000L
         /** Temps passé sur un titre avant qu'il compte comme écouté. */
         const val HISTORY_DELAY_MS = 2_000L
         const val WARM_UP_DELAY_MS = 1_500L

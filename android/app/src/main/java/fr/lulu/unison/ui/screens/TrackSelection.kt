@@ -87,7 +87,7 @@ fun SelectionTopBar(selection: TrackSelection, selectable: List<Int>) {
 
 /**
  * Actions sur les titres choisis, dans une barre de verre au-dessus du mini-lecteur. [onRemove] : retirer
- * de la liste (playlist de l'utilisateur seulement).
+ * de la liste (playlist de l'utilisateur, « Mes fichiers »).
  */
 @Composable
 fun BoxScope.SelectionActions(

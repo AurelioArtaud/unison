@@ -22,7 +22,6 @@ import fr.lulu.unison.library.Discover
 import fr.lulu.unison.library.ForYou
 import fr.lulu.unison.library.LocalMusic
 import fr.lulu.unison.library.LocalTrackId
-import fr.lulu.unison.library.displayName
 import fr.lulu.unison.library.HomeRank
 import fr.lulu.unison.library.PlayContext
 import fr.lulu.unison.library.RewindItem
@@ -41,6 +40,7 @@ import fr.lulu.unison.lyrics.Lyrics
 import fr.lulu.unison.model.BlindConfig
 import fr.lulu.unison.model.BlindGame
 import fr.lulu.unison.model.JoinInfo
+import fr.lulu.unison.playback.SleepTimer
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.Track
 import fr.lulu.unison.model.TransportKind
@@ -160,6 +160,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val listenHere = sessions.listenHere
     val player = graph.playback.state
     val driftMs = graph.playback.driftMs
+
+    /** Minuteur de sommeil armé, ou null. Il ne sert qu'en écoute seul. */
+    val sleepTimer = graph.playback.sleep.state
+    fun sleepTimerRemainingMs(): Long? = graph.playback.sleep.remainingMs()
+    fun startSleepTimer(minutes: Int) {
+        graph.playback.sleep.startIn(minutes)
+        val shown = minutes.coerceIn(1, SleepTimer.MAX_MIN)
+        toast("La musique s'arrêtera dans " + when {
+            shown < 60 -> "$shown min"
+            shown % 60 == 0 -> if (shown == 60) "1 heure" else "${shown / 60} heures"
+            else -> "${shown / 60} h ${"%02d".format(shown % 60)}"
+        })
+    }
+    fun sleepAtTrackEnd() { graph.playback.sleep.startAtTrackEnd(); toast("La musique s'arrêtera à la fin du titre") }
+    fun cancelSleepTimer() { graph.playback.sleep.cancel(); toast("Minuteur désactivé") }
 
     // Morceaux du snapshot de session, pour que chaque écran ne se recompose qu'à ce qui le concerne
     // (le snapshot entier change à chaque mouvement de file, d'ancre ou de membre).
@@ -480,42 +495,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Fichiers audio du téléphone ajoutés par l'utilisateur. */
     val localTracks: StateFlow<List<Track>> = graph.localMusic.tracks
 
-    private val _addingFiles = MutableStateFlow(false)
-    /** Vrai pendant la copie des fichiers choisis. */
-    val addingFiles: StateFlow<Boolean> = _addingFiles.asStateFlow()
+    /** Nombre de titres retirés de « Mes fichiers ». */
+    val hiddenLocalCount: StateFlow<Int> = graph.localMusic.hiddenCount
 
-    fun addLocalFiles(uris: List<android.net.Uri>) {
-        if (uris.isEmpty() || _addingFiles.value) return
-        _addingFiles.value = true
-        viewModelScope.launch {
-            try {
-                val context = getApplication<Application>()
-                val results = uris.map { uri ->
-                    val name = withContext(Dispatchers.IO) { displayName(context, uri) }
-                    graph.localMusic.add(name) { context.contentResolver.openInputStream(uri) }
-                }
-                val added = results.count { it is LocalMusic.Added.Ok }
-                val failed = results.count { it is LocalMusic.Added.Failed }
-                toast(
-                    when {
-                        added == 0 && failed == 0 -> "Déjà dans Mes fichiers"
-                        added == 0 -> if (failed == 1) "Impossible d'ajouter ce fichier" else "Impossible d'ajouter ces fichiers"
-                        else -> (if (added == 1) "1 titre ajouté" else "$added titres ajoutés") +
-                            if (failed > 0) " · $failed illisible${if (failed > 1) "s" else ""}" else ""
-                    },
-                )
-            } finally {
-                _addingFiles.value = false
-            }
-        }
+    /** Retire des titres de « Mes fichiers » ; les fichiers restent sur le téléphone. */
+    fun hideLocal(ids: List<String>) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
+        withContext(Dispatchers.IO) { runCatching { graph.localMusic.hide(ids) } }
+            .onSuccess { toast(if (ids.size == 1) "Retiré de Mes fichiers (le fichier est conservé)" else "${ids.size} titres retirés (les fichiers sont conservés)") }
+            .onFailure { toast("Impossible de retirer") }
     }
 
-    /** Efface la copie gardée par l'app et retire le titre des listes ; le fichier d'origine n'est pas touché. */
-    fun removeLocalFile(id: String) = viewModelScope.launch {
-        graph.localMusic.remove(id)
-        library.forgetTrack(id)
-        toast("Supprimé de Mes fichiers")
+    fun restoreHiddenLocal() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { runCatching { graph.localMusic.restoreHidden() } }
+            .onSuccess { toast("Titres réaffichés") }
+            .onFailure { toast("Impossible de réafficher") }
     }
+
+    /** Vrai pendant la lecture des dossiers. */
+    val scanningFiles: StateFlow<Boolean> = graph.localMusic.scanning
+
+    /** Le droit de lire la musique du téléphone est accordé. */
+    fun localAllowed() = graph.localMusic.allowed()
+
+    /** Les dossiers du téléphone qui contiennent de la musique. */
+    suspend fun audioFolders(): List<fr.lulu.unison.library.AudioFolder> = graph.localMusic.folders()
+
+    fun setLocalFolders(folders: Set<String>) = viewModelScope.launch { graph.prefs.setLocalFolders(LocalMusic.simplify(folders)) }
+    fun setEnrichLocal(on: Boolean) = viewModelScope.launch { graph.prefs.setEnrichLocal(on) }
+    /** Relit les dossiers choisis (après avoir accordé l'autorisation, par exemple). */
+    fun rescanLocal() = graph.rescanLocal()
 
     fun removeDownload(id: String) { downloads.remove(id); toast("Téléchargement supprimé") }
     fun removeDownloads(ids: List<String>) { ids.forEach(downloads::remove); toast("Téléchargements supprimés") }

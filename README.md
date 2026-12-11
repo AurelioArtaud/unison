@@ -27,6 +27,7 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - **Organised settings**: a home page with your profile and one entry per topic (Playback, Audio sources, YouTube account, Downloads and storage, Appearance, About), each showing what is currently chosen.
 - **Queue**: play next (or swipe a track to the right), add to queue, reorder, repeat, and an automatic radio that keeps the music going.
 - **Shuffle mode** you can switch on and off like repeat: switching it off puts the remaining tracks back in their original order. The state is shared in a session.
+- **Sleep timer**: the clock button in the player stops the music after 5 to 60 minutes or any duration you type (up to 12 hours, e.g. 27 min) (the volume fades out over the last 15 seconds) or at the end of the current track. Only when you listen alone: in a shared session a pause would stop everybody, so the button is hidden there and a running timer is cancelled when a session opens.
 - **Bass Booster** (Settings > Playback): five levels, applied on the phone with a bass shelf filter and a limiter, so it works on every device and on downloaded tracks.
 - **A home made for you**, all computed on the phone from what you actually listen to (a score that adds up plays and halves every week):
   - shortcut tiles: the Mix, then the playlists, albums, artists and lists you play now and often, newest first (they stay put while you are on the screen);
@@ -63,10 +64,13 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - Offline, the queue skips tracks that are not downloaded and jumps to the next available one.
 
 ### 📱 Your own files
-- **Add the music already on your phone** (Library > Mes fichiers > Add files): pick one or several audio files (MP3, M4A, FLAC, OGG, WAV…) in the Android file picker, so no storage permission is needed.
+- **The music already on your phone** (Settings > Fichiers du téléphone, or Library > Mes fichiers): tick the folders that hold your music (MP3, M4A, FLAC, OGG, WAV…). A folder includes its subfolders, and you can untick one subfolder inside a ticked folder. Asks for the "Music and audio" permission.
+- **Remove the tracks you don't care about** from Mes fichiers ("⋮" > Retirer de Mes fichiers, or long-press to pick several). The files are never deleted from the phone, the choice survives rescans, playlists that already contain them keep playing them, and one button brings them all back.
+- The files are played where they are, nothing is copied. Files added to those folders later show up on their own, and deleted ones disappear.
 - Title, artist, album and cover are read from the file's tags; without tags, an "Artist - Title" file name does the job.
+- **Missing info filled in from YouTube Music** (on by default): when a file has no cover, artist or album and the same recording is found (same title, artist and duration), the missing fields are filled in. What the file says is never replaced.
 - They behave like any other track (queue, favourites, playlists, Mix, library search, lyrics) and play with no connection.
-- The files are copied into the app, so moving the original breaks nothing. Deleting a track in Unison never touches the original. The copies are not part of Android backup.
+- A track is recognised by the start of its content, so moving or renaming a file keeps it in your favourites and playlists.
 - In a shared session, the audio files are not sent to the others: everyone plays the matching track from YouTube Music. If there is none, only the phone that has the file can play it.
 
 ### 🎁 Wrapped

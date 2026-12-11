@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -109,17 +110,8 @@ fun TrackMenu(
     val download = downloads[track.id]
     var picking by remember { mutableStateOf(false) }
     val local = LocalTrackId.isLocal(track.id)
-    var deleting by remember { mutableStateOf(false) }
-    if (deleting) {
-        Confirm(
-            "Supprimer ce titre ?", "Il disparaît de l'app, de tes favoris et de tes playlists. Le fichier d'origine reste sur ton téléphone.",
-            "Supprimer", onDismiss = { deleting = false; onDismiss() },
-        ) { vm.removeLocalFile(track.id); deleting = false; onDismiss() }
-        return
-    }
     if (picking) { PlaylistPicker(listOf(track), vm, onDismiss = { picking = false; onDismiss() }); return }
-    // Un fichier a « Supprimer » tout en bas : la feuille s'ouvre en entier pour qu'on le voie.
-    Sheet(onDismiss, expand = local) {
+    Sheet(onDismiss) {
         Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(track.cover, 52.dp, shape = Radius.Control)
             Spacer(Modifier.width(14.dp))
@@ -158,9 +150,6 @@ fun TrackMenu(
         }
         if (removeLabel != null && onRemove != null) {
             SheetAction(R.drawable.ic_delete_line, removeLabel, tint = Ink.Danger) { onRemove(); onDismiss() }
-        }
-        if (local && onRemove == null) {
-            SheetAction(R.drawable.ic_delete_line, "Supprimer de Mes fichiers", tint = Ink.Danger) { deleting = true }
         }
     }
 }
@@ -202,6 +191,8 @@ fun TextPrompt(
     hint: String,
     confirm: String,
     initial: String = "",
+    /** Saisie d'un nombre : clavier numérique, chiffres seulement (4 au plus). */
+    numeric: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -215,11 +206,12 @@ fun TextPrompt(
             if (value.text.isEmpty()) Text(hint, style = Type.Row, color = Ink.Tertiary)
             BasicTextField(
                 value = value,
-                onValueChange = { value = it.copy(text = it.text.take(60)) },
+                onValueChange = { value = if (numeric) it.copy(text = it.text.filter(Char::isDigit).take(4)) else it.copy(text = it.text.take(60)) },
                 singleLine = true,
                 textStyle = Type.Row.copy(color = Ink.Primary),
                 cursorBrush = SolidColor(Ink.Accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
+                keyboardOptions = if (numeric) KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Number)
+                else KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences),
                 keyboardActions = KeyboardActions(onDone = { if (value.text.isNotBlank()) onConfirm(value.text.trim()) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(requester),
             )
