@@ -107,6 +107,8 @@ pub struct State {
     loading: bool,
     ctx: Option<PlayContext>,
     bass: usize,
+    /// Pendant un blind test : ce qui jouait avant, en pause, à retrouver à la fin.
+    blind: Option<SessionSnapshot>,
     /// Volume choisi par l'utilisateur, avant la baisse du minuteur de sommeil.
     volume: f32,
     sleep: Option<SleepTimer>,
@@ -141,6 +143,14 @@ pub struct Config {
     pub yt_dlp: String,
     pub downloads_dir: Option<std::path::PathBuf>,
     pub sink: Sink,
+}
+
+/// Copie de l'état sans rien qui permette de reconnaître le titre (interface, touches média, Discord).
+fn masked(mut s: SessionSnapshot) -> SessionSnapshot {
+    if let Some(item) = s.anchor.item.as_mut() {
+        item.track = Track { id: format!("blind:{}", item.uid), title: "Blind test".into(), artist: "Devine le titre".into(), duration_ms: item.track.duration_ms, ..Default::default() };
+    }
+    s
 }
 
 fn new_session_id() -> String {
@@ -240,6 +250,7 @@ impl Controller {
             loading: false,
             ctx: None,
             bass: 0,
+            blind: None,
             volume: 1.0,
             sleep: None,
         };
@@ -391,6 +402,66 @@ impl Controller {
         st.tokens.get(&tok).map(|u| (u.clone(), ms))
     }
 
+    // ---- blind test ----
+
+    /// Commence une partie en solo : la lecture en cours est mise de côté.
+    pub fn blind_start(&self) -> Result<(), String> {
+        let mut st = self.st.lock().unwrap();
+        if !matches!(st.role, Role::Solo) || st.snap.shared() {
+            return Err("Quitte la session partagée pour jouer au blind test".into());
+        }
+        if st.blind.is_none() {
+            let now = system_now();
+            let mut saved = st.snap.clone();
+            saved.anchor.position_ms = saved.anchor.position_at(now);
+            saved.anchor.host_time_ms = now;
+            saved.anchor.playing = false;
+            st.blind = Some(saved);
+        }
+        Ok(())
+    }
+
+    /// Joue un extrait à partir de `offset_ms` et renvoie son identifiant de file. Le titre reste caché.
+    pub fn blind_clip(&self, track: Track, offset_ms: i64) -> Result<String, String> {
+        let (snap, uid) = {
+            let mut st = self.st.lock().unwrap();
+            if st.blind.is_none() {
+                return Err("Aucune partie en cours".into());
+            }
+            let version = st.snap.version + 1;
+            let uid = format!("blind-{version}");
+            let item = QueueItem { uid: uid.clone(), track, added_by: st.me.id.clone() };
+            let mut next = st.snap.clone();
+            next.queue.clear();
+            next.history.clear();
+            next.queue_order.clear();
+            next.shuffle = false;
+            next.repeat = RepeatMode::Off;
+            next.autoplay = false;
+            next.anchor = PlayAnchor { item: Some(item), position_ms: offset_ms.max(0), host_time_ms: system_now(), playing: true };
+            next.version = version;
+            st.snap = next.clone();
+            (next, uid)
+        };
+        self.publish(snap);
+        Ok(uid)
+    }
+
+    /// Termine la partie : la file d'avant revient, en pause.
+    pub fn blind_end(&self) {
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            let Some(mut saved) = st.blind.take() else { return };
+            saved.version = st.snap.version + 1;
+            st.snap = saved.clone();
+            self.engine.stop();
+            st.cur = None;
+            st.preloaded = None;
+            saved
+        };
+        self.publish(snap);
+    }
+
     /// `preferred` : lire les titres depuis JioSaavn quand il les a.
     pub fn set_saavn(&self, preferred: bool, data_saver: bool) {
         self.saavn_prefs.preferred.store(preferred, Ordering::Relaxed);
@@ -406,6 +477,10 @@ impl Controller {
 
     /// Commande d'un membre local : l'hôte (ou le solo) l'applique, l'invité la relaie à l'hôte.
     pub fn dispatch(&self, cmd: Cmd) {
+        // Pendant un blind test, les touches média ne peuvent que mettre en pause et reprendre.
+        if self.st.lock().unwrap().blind.is_some() && !matches!(cmd, Cmd::Pause | Cmd::Resume) {
+            return;
+        }
         let guest = matches!(self.st.lock().unwrap().role, Role::Guest);
         if guest {
             crate::together::send_cmd(self, cmd);
@@ -431,7 +506,9 @@ impl Controller {
 
     pub fn publish(&self, snap: SessionSnapshot) {
         crate::together::broadcast(self, &snap);
-        (self.ui)(UiEvent::State { snapshot: snap });
+        let hidden = self.st.lock().unwrap().blind.is_some();
+        let shown = if hidden { masked(snap) } else { snap };
+        (self.ui)(UiEvent::State { snapshot: shown });
         self.reconcile();
     }
 
@@ -690,7 +767,8 @@ impl Controller {
                             }
                         }
                     }
-                    if let Some(uid) = uid {
+                    // Les extraits d'un blind test n'entrent pas dans l'historique.
+                    if let Some(uid) = uid.filter(|_| st.blind.is_none()) {
                         let item = std::iter::once(&st.snap.anchor.item).flatten().chain(st.snap.queue.iter()).find(|i| i.uid == uid).cloned();
                         if let Some(item) = item {
                             record = Some((item.track.clone(), st.ctx.clone(), item.added_by == AUTO));
