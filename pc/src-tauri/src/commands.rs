@@ -7,6 +7,7 @@ use unison_core::lyrics::Lyrics;
 use unison_core::model::*;
 use unison_core::protocol::Cmd;
 use unison_library::*;
+use unison_net::account::Outcome;
 use unison_net::innertube::SearchFilter;
 use unison_net::parser::{ArtistPage, CollectionPage, Section, YtItem};
 
@@ -100,6 +101,30 @@ pub fn set_bass(s: State<'_, AppState>, level: usize) {
 #[tauri::command]
 pub fn get_settings(s: State<'_, AppState>) -> Settings {
     s.settings.get()
+}
+
+/// L'adresse du compte Unison connecté, ou rien.
+#[tauri::command]
+pub async fn account_email(s: State<'_, AppState>) -> R<Option<String>> {
+    Ok(s.account.email().await)
+}
+
+/// Vrai si l'on est connecté.
+#[tauri::command]
+pub async fn account_sign_in(s: State<'_, AppState>, email: String, password: String) -> R<bool> {
+    Ok(s.account.sign_in(&email, &password).await? == Outcome::SignedIn)
+}
+
+/// Faux s'il faut d'abord confirmer l'adresse avec le lien reçu par e-mail.
+#[tauri::command]
+pub async fn account_sign_up(s: State<'_, AppState>, email: String, password: String) -> R<bool> {
+    Ok(s.account.sign_up(&email, &password).await? == Outcome::SignedIn)
+}
+
+#[tauri::command]
+pub async fn account_sign_out(s: State<'_, AppState>) -> R<()> {
+    s.account.sign_out().await;
+    Ok(())
 }
 
 #[tauri::command]

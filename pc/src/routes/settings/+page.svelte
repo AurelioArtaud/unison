@@ -4,6 +4,7 @@
   import { player } from "$lib/player.svelte";
   import { colorInt, intColor } from "$lib/format";
   import type { Settings } from "$lib/types";
+  import Account from "$lib/components/Account.svelte";
 
   let s = $state<Settings | null>(null);
   const colors = ["#8b5cf6", "#ec4899", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#ef4444"];
@@ -50,6 +51,8 @@
   <div class="page-head"><h1>Paramètres</h1></div>
 
   {#if s}
+    <Account />
+
     <section class="card glass">
       <h2>Profil</h2>
       <p class="muted">Ce nom et cette couleur sont montrés aux autres quand vous écoutez ensemble.</p>
