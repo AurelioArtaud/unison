@@ -1,5 +1,7 @@
 //! Bibliothèque locale : favoris, historique, playlists, albums enregistrés, artistes suivis, téléchargements.
 //! Même schéma que la base Room (v5) de l'app Android.
+pub mod local;
+
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -75,6 +77,19 @@ pub struct HistoryEntry {
     pub ctx: Option<String>,
 }
 
+/// Une écoute datée, pour le Wrapped (l'historique ne garde qu'une ligne par titre).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WrappedPlay {
+    pub track_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub cover: String,
+    pub duration_ms: i64,
+    pub played_at: i64,
+}
+
 pub mod download_state {
     pub const QUEUED: i64 = 0;
     pub const DOWNLOADING: i64 = 1;
@@ -107,6 +122,7 @@ pub struct PlayEvent {
 const EVENT_SCHEMA: &str = "
 CREATE TABLE play_event (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, device TEXT NOT NULL DEFAULT '', seq INTEGER, trackId TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, cover TEXT NOT NULL, durationMs INTEGER NOT NULL, playedAt INTEGER NOT NULL);
 CREATE UNIQUE INDEX index_play_event_device_seq ON play_event (device, seq);
+CREATE INDEX index_play_event_playedAt ON play_event (playedAt);
 INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM history ORDER BY playedAt;
 ";
 
@@ -151,6 +167,19 @@ impl Library {
         let has_events: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'play_event'", [], |r| r.get(0))?;
         if has_events == 0 {
             c.execute_batch(&format!("BEGIN;{EVENT_SCHEMA}COMMIT;"))?;
+        } else {
+            // A first version of the Wrapped created play_event without device/seq: add them in place.
+            let has_device: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('play_event') WHERE name = 'device'", [], |r| r.get(0))?;
+            if has_device == 0 {
+                c.execute_batch(
+                    "BEGIN;
+                     ALTER TABLE play_event ADD COLUMN device TEXT NOT NULL DEFAULT '';
+                     ALTER TABLE play_event ADD COLUMN seq INTEGER;
+                     CREATE UNIQUE INDEX IF NOT EXISTS index_play_event_device_seq ON play_event (device, seq);
+                     CREATE INDEX IF NOT EXISTS index_play_event_playedAt ON play_event (playedAt);
+                     COMMIT;",
+                )?;
+            }
         }
         Ok(Self { db: Mutex::new(c), revision: Default::default() })
     }
@@ -230,6 +259,10 @@ impl Library {
         let now = now();
         let key = if radio { Some(frecency::RADIO.to_string()) } else { ctx.map(|c| c.key.clone()) };
         self.with(|c| {
+            c.execute(
+                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
+                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
+            )?;
             let old: Option<(i64, f64, i64)> = c
                 .query_row("SELECT plays, heat, heatAt FROM history WHERE trackId = ?", [&t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .optional()?;
@@ -246,10 +279,6 @@ impl Library {
                     params![n.ctx.key, n.ctx.kind, n.ctx.title, n.ctx.subtitle, n.ctx.thumbnail, n.last_at, n.heat, n.heat_at],
                 )?;
             }
-            c.execute(
-                "INSERT INTO play_event (trackId, title, artist, album, cover, durationMs, playedAt) VALUES (?,?,?,?,?,?,?)",
-                params![t.id, t.title, t.artist, t.album, t.cover, t.duration_ms, now],
-            )?;
             c.execute("DELETE FROM history WHERE trackId NOT IN (SELECT trackId FROM history ORDER BY playedAt DESC LIMIT 500)", [])?;
             c.execute("DELETE FROM play_context WHERE key NOT IN (SELECT key FROM play_context ORDER BY lastAt DESC LIMIT 60)", [])?;
             Ok(())
@@ -295,9 +324,21 @@ impl Library {
         })
     }
 
+    /// Toutes les écoutes, de la plus ancienne à la plus récente.
+    pub fn play_events(&self) -> Result<Vec<WrappedPlay>> {
+        self.with(|c| {
+            c.prepare("SELECT trackId, title, artist, album, cover, durationMs, playedAt FROM play_event ORDER BY playedAt, id")?
+                .query_map([], |r| {
+                    Ok(WrappedPlay { track_id: r.get(0)?, title: r.get(1)?, artist: r.get(2)?, album: r.get(3)?, cover: r.get(4)?, duration_ms: r.get(5)?, played_at: r.get(6)? })
+                })?
+                .collect()
+        })
+    }
+
     pub fn clear_history(&self) -> Result<()> {
         self.with(|c| {
             c.execute("DELETE FROM history", [])?;
+            c.execute("DELETE FROM play_event", [])?;
             c.execute("DELETE FROM play_context", [])?;
             Ok(())
         })

@@ -12,6 +12,10 @@ pub const URL: &str = "https://oyoweptpwkgniigkcdbh.supabase.co";
 pub const KEY: &str = "sb_publishable_u46OHm0s-qYBXXLep1ih-g_TJ1EPFyc";
 
 const REFRESH_MARGIN_MS: u64 = 60_000;
+/// Page the confirmation email lands on (repository Unison-App/unison-site).
+const EMAIL_REDIRECT: &str = "https://unison.lthb.fr/auth/confirm/";
+/// Privacy policy shown before sign-up.
+pub const PRIVACY_URL: &str = "https://unison.lthb.fr/confidentialite/";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -65,7 +69,8 @@ impl Account {
     }
 
     pub async fn sign_up(&self, email: &str, password: &str) -> Result<Outcome, String> {
-        self.authenticate("signup", email, password).await
+        let route = format!("signup?redirect_to={}", urlencoding::encode(EMAIL_REDIRECT));
+        self.authenticate(&route, email, password).await
     }
 
     async fn authenticate(&self, route: &str, email: &str, password: &str) -> Result<Outcome, String> {
@@ -118,8 +123,27 @@ impl Account {
         let _ = self.post("logout?scope=local", json!({}), Some(&old.access_token)).await;
     }
 
+    /// Deletes the account and everything synced with it (GDPR right to erasure), then forgets it here.
+    /// The server function only ever deletes the signed-in account.
+    pub async fn delete(&self) -> Result<(), String> {
+        let token = self.access_token().await.ok_or("Reconnecte-toi pour supprimer ton compte.")?;
+        let mut session = self.session.lock().await;
+        let (code, body) = self
+            .post("/rest/v1/rpc/delete_my_account", json!({}), Some(&token))
+            .await
+            .map_err(|_| "Serveur injoignable. Vérifie ta connexion.".to_string())?;
+        if !(200..300).contains(&code) {
+            return Err(explain(code, &body));
+        }
+        save(&self.path, None);
+        *session = None;
+        Ok(())
+    }
+
+    /// `route` is relative to the Auth API (`/auth/v1/`), or to the server root when it starts with `/`.
     async fn post(&self, route: &str, body: Value, token: Option<&str>) -> Result<(u16, Value), reqwest::Error> {
-        let mut req = self.http.post(format!("{}/auth/v1/{route}", self.base)).header("apikey", &self.key).json(&body);
+        let url = if route.starts_with('/') { format!("{}{route}", self.base) } else { format!("{}/auth/v1/{route}", self.base) };
+        let mut req = self.http.post(url).header("apikey", &self.key).json(&body);
         if let Some(t) = token {
             req = req.bearer_auth(t);
         }

@@ -45,6 +45,13 @@
   const mb = (n: number) => (n / 1048576).toFixed(1) + " Mo";
   const favCtx = { key: "fav", kind: "favorites", title: "Favoris", subtitle: "", thumbnail: "" };
 
+  async function unfavorite(tracks: Track[]) {
+    for (const t of tracks) if (player.isFav(t.id)) await api.toggleFavorite(t);
+    await player.refreshFavorites();
+    favs = await api.favorites();
+    player.toast("Retiré des favoris");
+  }
+
   async function create() {
     if (!name.trim()) return;
     const pid = await api.createPlaylist(name);
@@ -74,7 +81,7 @@
   {#if tab === "favorites"}
     {#if favs.length}
       <p class="muted sub">{plural(favs.length, "titre", "titres")}</p>
-      {#each favs as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(favs, i, false, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: async () => { await player.toggleFav(t); favs = favs.filter((x) => x.id !== t.id); } }]} />{/each}
+      {#each favs as t, i (t.id)}<TrackRow track={t} index={i} onplay={() => player.play(favs, i, false, favCtx)} extra={[{ label: "Retirer des favoris", danger: true, run: () => unfavorite([t]) }]} removal={{ label: "Retirer des favoris", item: t, run: unfavorite }} />{/each}
     {:else}
       <div class="empty"><Heart size={42} /><h2>Aucun favori pour l'instant</h2><p class="muted">Appuie sur le cœur d'un titre pour le retrouver ici.</p></div>
     {/if}

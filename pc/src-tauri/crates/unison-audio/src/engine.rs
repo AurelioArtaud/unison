@@ -151,6 +151,7 @@ struct Active {
 enum Msg {
     Play { token: u64, track_id: String, start_ms: u64 },
     Preload { token: u64, track_id: String },
+    CancelPreload,
     Seek(u64),
     Speed(f32),
     Bass(usize),
@@ -223,6 +224,10 @@ impl Worker {
                 self.next = None;
                 self.next_token = Some(token);
                 self.spawn_open(token, track_id);
+            }
+            Msg::CancelPreload => {
+                self.next = None;
+                self.next_token = None;
             }
             Msg::Prepared(p) => {
                 if let Some((t, start)) = self.want_play.filter(|(t, _)| *t == p.token) {
@@ -496,6 +501,10 @@ impl Engine {
     }
     pub fn preload(&self, token: u64, track_id: &str) {
         let _ = self.tx.send(Msg::Preload { token, track_id: track_id.into() });
+    }
+    /// Oublie le titre préparé : le titre en cours se terminera sans enchaîner.
+    pub fn cancel_preload(&self) {
+        let _ = self.tx.send(Msg::CancelPreload);
     }
     pub fn seek(&self, ms: u64) {
         let _ = self.tx.send(Msg::Seek(ms));

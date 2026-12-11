@@ -12,6 +12,8 @@ pub struct Settings {
     pub volume: f32,
     pub yt_dlp: String,
     pub data_saver: bool,
+    /// Lire les titres depuis JioSaavn quand il les a.
+    pub prefer_saavn: bool,
     pub accent: Option<String>,
     pub discord_enabled: bool,
     pub tray: bool,
@@ -25,7 +27,7 @@ impl Default for Settings {
         let mut r = rand::rng();
         let id: String = (0..16).map(|_| char::from(b"0123456789abcdef"[r.random_range(0..16)])).collect();
         let name = std::env::var("USER").unwrap_or_else(|_| "Moi".into());
-        Self { device_id: id, name, color: 0xFF8B5CF6u32 as i32, bass: 0, volume: 1.0, yt_dlp: "yt-dlp".into(), data_saver: false, accent: None, discord_enabled: false, tray: true, sources: vec![], yt_cookies_browser: String::new() }
+        Self { device_id: id, name, color: 0xFF8B5CF6u32 as i32, bass: 0, volume: 1.0, yt_dlp: "yt-dlp".into(), data_saver: false, prefer_saavn: false, accent: None, discord_enabled: false, tray: true, sources: vec![], yt_cookies_browser: String::new() }
     }
 }
 

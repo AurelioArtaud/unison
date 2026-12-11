@@ -47,3 +47,10 @@ fn no_offer_for_own_old_or_finished_playback() {
     assert!(offer(remote("phone", 10_000, false, 0), "pc", 13 * 3_600_000).is_none());
     assert!(offer(remote("phone", 198_000, false, 0), "pc", 1_000).is_none());
 }
+
+#[test]
+fn a_file_from_the_other_devices_disk_is_not_offered() {
+    let mut r = remote("phone", 10_000, true, 1_000);
+    r.track = track("local:abc123");
+    assert!(offer(r, "pc", 2_000).is_none());
+}

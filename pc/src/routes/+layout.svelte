@@ -5,8 +5,10 @@
   import PlayerBar from "$lib/components/PlayerBar.svelte";
   import NowPlaying from "$lib/components/NowPlaying.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
+  import SelectionBar from "$lib/components/SelectionBar.svelte";
   import Toasts from "$lib/components/Toasts.svelte";
   import ResumeBanner from "$lib/components/ResumeBanner.svelte";
+  import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { player } from "$lib/player.svelte";
   import { navigating } from "$app/state";
 
@@ -36,7 +38,9 @@
 <PlayerBar />
 <NowPlaying />
 <ContextMenu />
+<SelectionBar />
 <Toasts />
+<UpdateBanner />
 
 <style>
   .ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none;

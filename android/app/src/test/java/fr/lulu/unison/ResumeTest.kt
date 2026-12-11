@@ -45,4 +45,9 @@ class ResumeTest {
         assertNull(Resume.offer(remote("pc", 10_000, false, 0), "phone", 13 * 3_600_000L))
         assertNull(Resume.offer(remote("pc", 198_000, false, 0), "phone", 1_000))
     }
+
+    @Test fun aFileFromTheOtherDevicesStorageIsNotOffered() {
+        val r = Resume.Remote("pc", "PC", track("local:abc123"), 10_000, true, 1_000)
+        org.junit.Assert.assertNull(Resume.offer(r, "phone", 2_000))
+    }
 }
