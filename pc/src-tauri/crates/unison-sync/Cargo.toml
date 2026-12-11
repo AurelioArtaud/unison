@@ -1,0 +1,17 @@
+[package]
+name = "unison-sync"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+unison-core = { path = "../unison-core" }
+unison-library = { path = "../unison-library" }
+unison-net = { path = "../unison-net" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", features = ["sync"] }
+rand = "0.9"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

@@ -17,6 +17,7 @@ import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.account.LocalPlaylist
 import fr.lulu.unison.source.StreamInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -285,6 +286,17 @@ interface LibraryDao {
     @Query("DELETE FROM playlist_track WHERE rowId = :rowId")
     suspend fun removePlaylistTrack(rowId: Long)
 
+    /** Écrit une playlist reçue d'un autre appareil : la remplace si [pid] est donné, sinon la crée. */
+    @Transaction
+    suspend fun writePlaylist(pid: Long?, name: String, createdAt: Long, tracks: List<Track>): Long {
+        val id = if (pid == null) createPlaylist(PlaylistRow(name = name, createdAt = createdAt)) else pid.also {
+            renamePlaylist(it, name)
+            clearPlaylist(it)
+        }
+        insertPlaylistTracks(tracks.mapIndexed { i, t -> PlaylistTrackRow(pid = id, position = i + 1L, track = t.toCols()) })
+        return id
+    }
+
     @Query("SELECT * FROM saved ORDER BY addedAt DESC")
     fun saved(): Flow<List<SavedRow>>
 
@@ -424,6 +436,22 @@ class Library(context: Context, private val now: () -> Long = System::currentTim
     suspend fun setFavorite(track: Track, on: Boolean) {
         if (on) dao.addFavorite(FavoriteRow(track.toCols(), now())) else dao.removeFavorite(track.id)
     }
+
+    // --- Synchro avec le compte ---
+
+    suspend fun favoriteRows(): List<FavoriteRow> = dao.allFavorites()
+    suspend fun putFavorite(track: Track, addedAt: Long) = dao.addFavorite(FavoriteRow(track.toCols(), addedAt))
+    suspend fun removeFavorite(id: String) = dao.removeFavorite(id)
+
+    suspend fun playlistsWithTracks(): List<LocalPlaylist> {
+        val tracks = dao.allPlaylistTracks().groupBy { it.pid }
+        return dao.allPlaylists().map { p ->
+            LocalPlaylist(p.pid, p.name, p.createdAt, tracks[p.pid].orEmpty().sortedBy { it.position }.map { it.track.toTrack() })
+        }
+    }
+
+    suspend fun writePlaylist(pid: Long?, name: String, createdAt: Long, tracks: List<Track>): Long =
+        dao.writePlaylist(pid, name, createdAt, tracks)
 
     /** Historique de l'accueil, avec chaleur et contexte. */
     val historyRows: Flow<List<HistoryRow>> = dao.historyRows(300)
