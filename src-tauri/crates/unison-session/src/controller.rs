@@ -61,6 +61,7 @@ pub struct Controller {
     pub ui: UiSink,
     pub yt: InnerTube,
     pub resolver: Resolver,
+    local_files: Arc<std::sync::OnceLock<LocalLookup>>,
     pub lib: Arc<Library>,
     pub rt: tokio::runtime::Handle,
     meta: Arc<Mutex<HashMap<String, Track>>>,
@@ -69,6 +70,9 @@ pub struct Controller {
 
 /// Adresse de base d'une source importée, d'après son identifiant.
 pub type SourceLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Chemin du fichier d'un titre local, s'il est sur cet ordinateur.
+pub type LocalLookup = Arc<dyn Fn(&str) -> Option<std::path::PathBuf> + Send + Sync>;
 
 pub struct Config {
     pub sources: SourceLookup,
@@ -92,15 +96,26 @@ impl Controller {
         let (r2, h2) = (resolver.clone(), rt.clone());
         let meta: Arc<Mutex<HashMap<String, Track>>> = Default::default();
         let (meta2, yt2, sources, addon) = (meta.clone(), yt.clone(), cfg.sources.clone(), unison_net::addon::AddonClient::new(yt.http().clone()));
+        let local_files: Arc<std::sync::OnceLock<LocalLookup>> = Default::default();
+        let local2 = local_files.clone();
         let opener: Opener = Arc::new(move |id| {
             let mut id = id.to_string();
-            if let Some((cfg_id, tid)) = unison_net::addon::split_id(&id) {
-                let via_source = sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok());
-                if let Some(info) = via_source {
-                    let src = HttpSource::open(info.url.to_string(), info.headers, None).map_err(|e| e.to_string())?;
-                    return Ok(Box::new(src) as _);
+            let local = id.starts_with("local:");
+            if local {
+                if let Some(path) = local2.get().and_then(|find| find(&id)) {
+                    return std::fs::File::open(path).map(|f| Box::new(FileSource(f)) as _).map_err(|e| e.to_string());
                 }
-                // Source absente ou en échec : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
+            }
+            let imported = unison_net::addon::split_id(&id);
+            if local || imported.is_some() {
+                if let Some((cfg_id, tid)) = imported {
+                    let via_source = sources(cfg_id).and_then(|base| h2.block_on(addon.stream(&base, tid)).ok());
+                    if let Some(info) = via_source {
+                        let src = HttpSource::open(info.url.to_string(), info.headers, None).map_err(|e| e.to_string())?;
+                        return Ok(Box::new(src) as _);
+                    }
+                }
+                // Source ou fichier absent : on retrouve le titre sur YouTube Music d'après son nom, son artiste et sa durée.
                 let t = meta2.lock().unwrap().get(&id).cloned().ok_or("Source indisponible")?;
                 let en = unison_core::csv_import::Entry { title: t.title.clone(), artist: t.artist.clone() };
                 let hits = h2.block_on(yt2.search(&format!("{} {}", t.title, t.artist), unison_net::innertube::SearchFilter::Songs)).map_err(|e| e.to_string())?;
@@ -158,6 +173,7 @@ impl Controller {
             ui,
             yt,
             resolver,
+            local_files,
             lib,
             rt: rt.clone(),
             meta,
@@ -202,6 +218,11 @@ impl Controller {
             Role::Guest => st.clock.host_now(system_now()),
             _ => system_now(),
         }
+    }
+
+    /// Indique où trouver les fichiers de l'ordinateur (à appeler une fois, au démarrage).
+    pub fn set_local_files(&self, find: LocalLookup) {
+        let _ = self.local_files.set(find);
     }
 
     pub fn set_context(&self, ctx: Option<PlayContext>) {

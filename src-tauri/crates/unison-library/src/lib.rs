@@ -1,5 +1,7 @@
 //! Bibliothèque locale : favoris, historique, playlists, albums enregistrés, artistes suivis, téléchargements.
 //! Même schéma que la base Room (v5) de l'app Android.
+pub mod local;
+
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;

@@ -298,7 +298,8 @@ pub fn together_status(s: State<'_, AppState>) -> unison_session::TogetherStatus
 
 #[tauri::command]
 pub fn download_tracks(app: tauri::AppHandle, s: State<'_, AppState>, tracks: Vec<Track>) {
-    for t in tracks {
+    // Un fichier de l'ordinateur est déjà disponible hors ligne.
+    for t in tracks.into_iter().filter(|t| !t.id.starts_with(unison_library::local::PREFIX)) {
         s.downloads.enqueue(app.clone(), s.lib.clone(), s.ctl.resolver.clone(), s.ctl.yt.http().clone(), t);
     }
 }
