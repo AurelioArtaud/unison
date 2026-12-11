@@ -29,7 +29,10 @@
 
   async function rename() { await api.renamePlaylist(pid, name); editing = false; await load(); }
   async function remove() { if (confirm(`Supprimer « ${info?.name} » ?`)) { await api.deletePlaylist(pid); goto("/library/playlists"); } }
-  async function drop(row: PlaylistTrack) { await api.removePlaylistTrack(row.rowId); await load(); }
+  async function drop(rowIds: number[]) {
+    for (const id of rowIds) await api.removePlaylistTrack(id);
+    await load();
+  }
 </script>
 
 <div class="page">
@@ -51,7 +54,7 @@
       </div>
     </div>
     {#each rows as r, i (r.rowId)}
-      <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop(r) }]} />
+      <TrackRow track={r.track} index={i} onplay={() => player.play(tracks, i, false, ctx)} extra={[{ label: "Retirer de la playlist", danger: true, run: () => drop([r.rowId]) }]} removal={{ label: "Retirer de la playlist", item: r.rowId, run: drop }} />
     {:else}
       <div class="muted empty">Cette playlist est vide. Ajoute des titres avec le menu ⋮ de n'importe quel morceau.</div>
     {/each}
