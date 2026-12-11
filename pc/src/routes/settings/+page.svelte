@@ -1,15 +1,20 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
+  import { update } from "$lib/update.svelte";
   import { onMount } from "svelte";
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
   import { colorInt, intColor } from "$lib/format";
   import type { Settings } from "$lib/types";
+  import Account from "$lib/components/Account.svelte";
 
   let s = $state<Settings | null>(null);
   const colors = ["#8b5cf6", "#ec4899", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3b82f6", "#ef4444"];
   const levels = ["Désactivé", "Léger", "Modéré", "Fort", "Très fort", "Maximum"];
   let name = $state("");
   let importing = $state(false);
+  let version = $state("");
+  getVersion().then((v) => (version = v)).catch(() => {});
   let report = $state<api.ImportReport | null>(null);
   let target = $state("");
   let srcs = $state<api.SourceCfg[]>([]);
@@ -50,6 +55,8 @@
   <div class="page-head"><h1>Paramètres</h1></div>
 
   {#if s}
+    <Account />
+
     <section class="card glass">
       <h2>Profil</h2>
       <p class="muted">Ce nom et cette couleur sont montrés aux autres quand vous écoutez ensemble.</p>
@@ -89,6 +96,15 @@
     </section>
 
     <section class="card glass">
+      <h2>Source de lecture</h2>
+      <p class="muted">Avec JioSaavn (AAC jusqu'à 320 kbps), chaque titre qu'il propose est lu depuis chez lui, et les autres depuis YouTube Music. Le titre met parfois quelques secondes de plus à démarrer. En écoute partagée, tout le monde reste sur YouTube Music.</p>
+      <div class="levels">
+        <button class="chip" class:active={!s.preferSaavn} onclick={async () => (s = await api.setPreferSaavn(false))}>YouTube Music</button>
+        <button class="chip" class:active={s.preferSaavn} onclick={async () => (s = await api.setPreferSaavn(true))}>JioSaavn</button>
+      </div>
+    </section>
+
+    <section class="card glass">
       <h2>Sources importées</h2>
       <p class="muted">Ajoute un catalogue externe (adresse HTTPS d'un serveur « addon »). Il apparaît dans la recherche. Unison n'exécute aucun code distant. Dans une session partagée, les titres d'une source que les autres n'ont pas sont retrouvés sur YouTube Music.</p>
       <div class="join"><input class="field" bind:value={srcUrl} placeholder="https://exemple.com/addon" onkeydown={(e) => e.key === "Enter" && addSrc()} /><button class="btn primary" onclick={addSrc} disabled={srcBusy || !srcUrl.trim()}>Ajouter</button></div>
@@ -112,7 +128,8 @@
 
     <section class="card glass about">
       <h2>À propos</h2>
-      <p class="muted">Unison pour Linux · version 0.1 · logiciel libre sous licence GPL-3.0.</p>
+      <p class="muted">Unison pour Linux{#if version} · version {version}{/if} · logiciel libre sous licence GPL-3.0.</p>
+      <button class="btn" onclick={() => update.check(true)} disabled={update.checking}>{update.checking ? "Recherche…" : "Rechercher une mise à jour"}</button>
     </section>
   {/if}
 </div>

@@ -40,14 +40,14 @@ object TrackMatcher {
     fun cleanTitle(title: String): String {
         var t = title
         t = t.replace(BRACKETS, " ")
-        t = t.replace(FEAT, " ")
+        t = t.replace(FEAT, " ").replace(FEAT_FR, " ")
         t = t.substringBefore(" - ").ifBlank { t }
         return normalize(t)
     }
 
     /** Titre à chercher : sans parenthèses, crochets, « feat. » ni suffixe « - … », casse et accents gardés. */
     fun baseTitle(title: String): String {
-        val t = title.replace(BRACKETS, " ").replace(FEAT, " ")
+        val t = title.replace(BRACKETS, " ").replace(FEAT, " ").replace(FEAT_FR, " ")
         return t.substringBefore(" - ").ifBlank { t }.trim().replace(SPACES, " ")
     }
 
@@ -86,7 +86,10 @@ object TrackMatcher {
 
     private const val UNKNOWN_GAP_MS = 3_000L
     private val BRACKETS = Regex("""[(\[{][^)\]}]*[)\]}]""")
-    private val FEAT = Regex("""\b(feat\.?|ft\.?|featuring|avec)\s.*$""", RegexOption.IGNORE_CASE)
+    // feat./ft. never at the start of a title; "avec" only after a dash or a comma, otherwise
+    // "Avec le temps" would be emptied and "Dis-moi avec qui" cut short (same rule as the desktop app).
+    private val FEAT = Regex("""\s(feat\.?|ft\.?|featuring)\s.*$""", RegexOption.IGNORE_CASE)
+    private val FEAT_FR = Regex("""(\s[-–]|,)\s*avec\s.*$""", RegexOption.IGNORE_CASE)
     private val ARTIST_SEP = Regex("""\s*(,|&|;|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\band\b|\bet\b)\s*""", RegexOption.IGNORE_CASE)
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val SPACES = Regex("""\s+""")

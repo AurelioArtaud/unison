@@ -147,8 +147,30 @@ class Account(
     suspend fun signOut() = lock.withLock {
         val current = _session.value ?: return@withLock
         save(null)
-        runCatching { post("logout?scope=local", buildJsonObject {}, current.accessToken) }
+        try {
+            post("logout?scope=local", buildJsonObject {}, current.accessToken)
+        } catch (e: IOException) {
+            // Offline: the server session simply expires.
+        }
         Unit
+    }
+
+    /**
+     * Deletes the account and everything synced with it (GDPR right to erasure), then forgets it on this phone.
+     * The server function only ever deletes the signed-in account.
+     */
+    suspend fun deleteAccount(): AccountResult {
+        val token = accessToken() ?: return AccountResult.Failed("Reconnecte-toi pour supprimer ton compte.")
+        return lock.withLock {
+            try {
+                val (code, body) = post("/rest/v1/rpc/delete_my_account", buildJsonObject {}, token)
+                if (code !in 200..299) return@withLock AccountResult.Failed(explain(code, body))
+                save(null)
+                AccountResult.SignedIn
+            } catch (e: IOException) {
+                AccountResult.Failed("Serveur injoignable. Vérifie ta connexion.")
+            }
+        }
     }
 
     private fun save(session: AccountSession?) {
@@ -171,9 +193,10 @@ class Account(
         }
     }
 
+    /** `path` is relative to the Auth API (`/auth/v1/`), or to the server root when it starts with `/`. */
     private suspend fun post(path: String, body: JsonObject, token: String? = null): Pair<Int, JsonObject> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("$baseUrl/auth/v1/$path")
+            .url(if (path.startsWith("/")) "$baseUrl$path" else "$baseUrl/auth/v1/$path")
             .header("apikey", key)
             .apply { if (token != null) header("Authorization", "Bearer $token") }
             .post(body.toString().toRequestBody("application/json".toMediaType()))
@@ -202,6 +225,11 @@ class Account(
         "weak_password" -> "Mot de passe trop faible : prends-en un plus long"
         "email_address_invalid", "validation_failed" -> "Adresse e-mail ou mot de passe invalide"
         "over_email_send_rate_limit", "over_request_rate_limit" -> "Trop d'essais. Réessaie dans quelques minutes."
+        "signup_disabled", "email_provider_disabled" -> "La création de compte est fermée pour le moment."
+        "user_banned" -> "Ce compte est suspendu."
+        "captcha_failed" -> "Vérification anti-robot échouée. Réessaie."
+        "email_address_not_authorized" -> "Cette adresse ne peut pas recevoir d'e-mail de confirmation."
+        "session_not_found", "refresh_token_not_found" -> "Session expirée : reconnecte-toi."
         else -> "Le serveur a refusé la demande (erreur $code)"
     }
 
