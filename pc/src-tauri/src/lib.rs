@@ -18,6 +18,7 @@ pub struct AppState {
     pub ctl: Controller,
     pub account: Arc<unison_net::account::Account>,
     pub sync: Arc<unison_sync::Syncer>,
+    pub remote: Arc<unison_sync::remote::Remote>,
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
@@ -80,7 +81,10 @@ pub fn run() {
             let sync = Arc::new(unison_sync::Syncer::new(account.clone(), lib.clone(), data_dir.join("sync.json"), s.device_id.clone()));
             start_sync(app.handle().clone(), sync.clone(), lib.clone());
             start_playback_share(ctl.clone(), account.clone(), sync.clone());
-            app.manage(AppState { account, sync, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            let remote = Arc::new(unison_sync::remote::Remote::new(account.clone(), &s.device_id, "PC"));
+            let (r, player) = (remote.clone(), Arc::new(RemotePlayer(ctl.clone())));
+            tauri::async_runtime::spawn(async move { r.run(player).await });
+            app.manage(AppState { account, sync, remote, ctl, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -123,6 +127,8 @@ pub fn run() {
             commands::sync_now,
             commands::resume_offer,
             commands::resume_play,
+            commands::remote_devices,
+            commands::remote_send,
             commands::set_name,
             commands::favorites,
             commands::favorite_ids,
@@ -183,6 +189,37 @@ fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>, lib: Arc<Li
             }
         }
     });
+}
+
+/// Le lecteur de ce PC, tel que les autres appareils du compte le voient et le commandent. Pendant une session à
+/// plusieurs, il ne se montre pas : la musique est celle de tout le monde.
+struct RemotePlayer(Controller);
+
+impl unison_sync::remote::Player for RemotePlayer {
+    fn playing(&self) -> Option<unison_sync::resume::Playing> {
+        let snap = self.0.snapshot();
+        let item = snap.anchor.item.as_ref().filter(|_| !snap.shared())?;
+        Some(unison_sync::resume::Playing {
+            track: item.track.clone(),
+            position_ms: snap.anchor.position_at(self.0.host_now()).max(0),
+            playing: snap.anchor.playing,
+        })
+    }
+
+    fn perform(&self, action: unison_sync::remote::Action) {
+        use unison_core::protocol::Cmd;
+        use unison_sync::remote::Action;
+        if self.0.snapshot().shared() {
+            return;
+        }
+        self.0.dispatch(match action {
+            Action::Play => Cmd::Resume,
+            Action::Pause => Cmd::Pause,
+            Action::Next => Cmd::Skip,
+            Action::Previous => Cmd::Previous,
+            Action::Seek { position_ms } => Cmd::Seek { position_ms },
+        });
+    }
 }
 
 /// Dit au compte ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.

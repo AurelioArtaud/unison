@@ -3,11 +3,19 @@
   import * as api from "$lib/api";
   import { player } from "$lib/player.svelte";
   import Cover from "$lib/components/Cover.svelte";
+  import RemoteCard from "$lib/components/RemoteCard.svelte";
 
   let offer = $state<api.ResumeOffer | null>(null);
   /** Le titre dont on a fermé la proposition. */
   let dismissed = $state("");
   const shown = $derived(offer && offer.track.id !== dismissed && !player.playing && !player.shared ? offer : null);
+  let devices = $state<api.RemoteDevice[]>([]);
+  /** L'appareil à piloter : un autre qui joue, ou, si rien ne joue ici, un autre en pause. */
+  const remote = $derived.by(() => {
+    if (player.shared) return null;
+    const d = devices.find((d) => d.track && (d.playing || !player.playing));
+    return d?.track ? { ...d, track: d.track } : null;
+  });
 
   async function check() {
     // Hors ligne ou pas connecté : on ne propose rien.
@@ -17,7 +25,9 @@
   onMount(() => {
     check();
     const timer = setInterval(check, 3_000);
-    return () => clearInterval(timer);
+    // La liste est tenue par l'app elle-même : la relire souvent ne coûte rien.
+    const live = setInterval(async () => (devices = await api.remoteDevices()), 500);
+    return () => { clearInterval(timer); clearInterval(live); };
   });
 
   async function resume() {
@@ -33,7 +43,9 @@
 
 <svelte:window onfocus={check} />
 
-{#if shown}
+{#if remote}
+  <RemoteCard device={remote} />
+{:else if shown}
   <div class="resume glass">
     <Cover src={shown.track.cover} size="46px" radius={12} />
     <div class="text">

@@ -148,6 +148,8 @@ pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resum
 #[tauri::command]
 pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
     s.sync.take_over(&device);
+    // S'il est joignable en direct, il se met en pause immédiatement.
+    s.remote.send(&device, unison_sync::remote::Action::Pause);
     s.ctl.play_at(track.clone(), position_ms);
     // L'autre appareil est prévenu tout de suite, sans attendre le prochain envoi.
     let sync = s.sync.clone();
@@ -157,6 +159,17 @@ pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, positio
             eprintln!("reprise de lecture : {e}");
         }
     });
+}
+
+/// Les autres appareils du compte qui sont ouverts en ce moment.
+#[tauri::command]
+pub fn remote_devices(s: State<'_, AppState>) -> Vec<unison_sync::remote::Device> {
+    s.remote.devices()
+}
+
+#[tauri::command]
+pub fn remote_send(s: State<'_, AppState>, to: String, action: unison_sync::remote::Action) {
+    s.remote.send(&to, action);
 }
 
 #[tauri::command]

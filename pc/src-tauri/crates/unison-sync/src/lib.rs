@@ -1,5 +1,6 @@
 //! Synchro de la bibliothèque avec le compte Unison : historique d'écoute, favoris et playlists.
 pub mod merge;
+pub mod remote;
 pub mod resume;
 
 use merge::{Linked, PlaylistAction, Remote};

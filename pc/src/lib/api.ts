@@ -28,9 +28,13 @@ export const accountSignUp = (email: string, password: string) => invoke<boolean
 export const accountSignOut = () => invoke<void>("account_sign_out");
 export interface SyncReport { plays: number; favorites: number; playlists: number }
 export const syncNow = () => invoke<SyncReport>("sync_now");
+export interface RemoteDevice { id: string; name: string; track: Track | null; positionMs: number; playing: boolean }
+export type RemoteAction = { action: "play" | "pause" | "next" | "previous" } | { action: "seek"; positionMs: number };
+export const remoteDevices = () => invoke<RemoteDevice[]>("remote_devices");
+export const remoteSend = (to: string, action: RemoteAction) => invoke<void>("remote_send", { to, action });
 export interface ResumeOffer { device: string; track: Track; positionMs: number; deviceName: string; live: boolean; changedAt: number }
 export const resumeOffer = () => invoke<ResumeOffer | null>("resume_offer");
-export const resumePlay = (o: ResumeOffer) => invoke<void>("resume_play", { device: o.device, track: o.track, positionMs: o.positionMs });
+export const resumePlay = (o: { device: string; track: Track; positionMs: number }) => invoke<void>("resume_play", { device: o.device, track: o.track, positionMs: o.positionMs });
 export const setName = (name: string, color: number) => invoke<Settings>("set_name", { name, color });
 
 export const favorites = () => invoke<Track[]>("favorites");
