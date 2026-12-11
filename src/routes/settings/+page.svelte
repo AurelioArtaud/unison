@@ -93,6 +93,15 @@
     </section>
 
     <section class="card glass">
+      <h2>Source de lecture</h2>
+      <p class="muted">Avec JioSaavn (AAC jusqu'à 320 kbps), chaque titre qu'il propose est lu depuis chez lui, et les autres depuis YouTube Music. Le titre met parfois quelques secondes de plus à démarrer. En écoute partagée, tout le monde reste sur YouTube Music.</p>
+      <div class="levels">
+        <button class="chip" class:active={!s.preferSaavn} onclick={async () => (s = await api.setPreferSaavn(false))}>YouTube Music</button>
+        <button class="chip" class:active={s.preferSaavn} onclick={async () => (s = await api.setPreferSaavn(true))}>JioSaavn</button>
+      </div>
+    </section>
+
+    <section class="card glass">
       <h2>Sources importées</h2>
       <p class="muted">Ajoute un catalogue externe (adresse HTTPS d'un serveur « addon »). Il apparaît dans la recherche. Unison n'exécute aucun code distant. Dans une session partagée, les titres d'une source que les autres n'ont pas sont retrouvés sur YouTube Music.</p>
       <div class="join"><input class="field" bind:value={srcUrl} placeholder="https://exemple.com/addon" onkeydown={(e) => e.key === "Enter" && addSrc()} /><button class="btn primary" onclick={addSrc} disabled={srcBusy || !srcUrl.trim()}>Ajouter</button></div>
