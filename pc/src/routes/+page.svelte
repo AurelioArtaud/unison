@@ -7,6 +7,8 @@
   import Card from "$lib/components/Card.svelte";
   import Cover from "$lib/components/Cover.svelte";
   import { greeting, itemHref, songs, toTrack } from "$lib/nav";
+  import { events, fresh } from "$lib/wrapped/data";
+  import { periodKey, periodLabel, type Period } from "$lib/wrapped/stats";
   import type { HistoryEntry, PlayContext, Section, Track, YtItem } from "$lib/types";
 
   let sections = $state<Section[]>([]);
@@ -16,8 +18,10 @@
   let subs = $state<import("$lib/types").Subscription[]>([]);
   let loading = $state(true);
   let error = $state("");
+  let wrapped = $state<Period | null>(null);
 
   onMount(async () => {
+    events().then((log) => (wrapped = fresh(log))).catch(() => {});
     api.homeShortcuts().then((s) => (shortcuts = s.items)).catch(() => {});
     api.history(24).then((h) => (recent = h)).catch(() => {});
     api.homePersonal().then((p) => (personal = p)).catch(() => {});
@@ -53,6 +57,10 @@
       <h1>{greeting()}.</h1>
     </div>
   </div>
+
+  {#if wrapped}
+    <a class="wrapped" href="/wrapped/story?p={periodKey(wrapped)}">✨ Ton Wrapped de {periodLabel(wrapped)} est prêt</a>
+  {/if}
 
   {#if shortcuts.length}
     <div class="shortcuts">
@@ -137,6 +145,7 @@
 </div>
 
 <style>
+  .wrapped { display: block; margin-bottom: 22px; padding: 18px 22px; border-radius: 20px; font-weight: 750; font-size: 17px; color: #fff; background: linear-gradient(120deg, #5b3df5, #c43d8c); }
   .kicker { font-size: 13px; font-weight: 650; text-transform: capitalize; margin-bottom: 4px; }
   h1 { font-size: 44px; background: linear-gradient(135deg, #fff, color-mix(in srgb, var(--c1) 60%, #fff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

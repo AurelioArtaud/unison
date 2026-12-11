@@ -7,13 +7,21 @@ Version Linux de [Unison](https://github.com/LuckyTheCookie/unison) (Android), �
 - Recherche, accueil, albums, artistes et playlists YouTube Music, sans compte.
 - Lecteur audio natif (symphonia + cpal) : lecture sans coupure, saut, basses renforcées, rattrapage de vitesse pour rester calé.
 - **Ensemble** : un hôte ouvre une session sur le réseau local, les invités rejoignent par lien ou QR code. Protocole v3, compatible avec l'app Android.
+- **Sélection multiple** : Ctrl + clic ou Maj + clic sur des titres pour les lire, les mettre dans la file, les favoris ou une playlist, les télécharger ou les retirer.
 - Paroles synchronisées mot à mot (BetterLyrics, LyricsPlus, NetEase, LRCLIB).
 - Bibliothèque locale : favoris, playlists, albums enregistrés, artistes suivis, historique, accueil personnalisé.
 - Téléchargements hors ligne, MPRIS (touches média, waybar, playerctl), icône de zone de notification.
+- **Minuteur de sommeil** : arrêt après 5 à 60 minutes, une durée au choix (jusqu'à 12 h) ou à la fin du titre. En écoute seul uniquement.
 - **Discord Rich Presence** : active-la dans Paramètres > Discord (Discord doit être ouvert).
+- **JioSaavn** intégré : recherche directe, et au choix (Paramètres > Source de lecture) lecture des titres depuis JioSaavn quand il les a, avec repli sur YouTube Music.
 - Sources « addon » importées (catalogue HTTPS externe) avec repli sur YouTube Music en session partagée.
 - Accueil personnalisé (Pour toi, À découvrir, artistes proches) calculé localement d'après ton historique.
 - Import CSV de listes de titres.
+- **Mes fichiers** : écoute la musique de tes dossiers (MP3, M4A, FLAC, OGG, WAV), avec les tags et pochettes. Rien n'est copié ni modifié ; un fichier déplacé reste dans tes favoris et playlists.
+- **Wrapped** : un récap par mois et par an en stories (minutes, artistes, titres, habitudes, profil d'auditeur), calculé sur ton ordinateur, avec un quiz à envoyer à tes amis (liens compatibles avec l'app Android).
+- **Blind test** en solo sur tes favoris ou une playlist : quatre propositions, plus de points si tu réponds vite. Les titres restent cachés et n'entrent pas dans l'historique.
+- **Mise à jour intégrée** : au lancement, Unison cherche une nouvelle release GitHub. L'AppImage se met à jour toute seule (empreinte SHA-256 vérifiée) ; avec un paquet, un bouton ouvre la page de téléchargement.
+  Les versions PC sont publiées sur [Unison-App/unison](https://github.com/Unison-App/unison/releases) avec un tag `pc-vX.Y.Z`, **sans** cocher « Set as latest release » : « Latest » reste la version Android, que lit l'updater du téléphone.
 
 ## Dépendances
 `yt-dlp` (résolution des flux), `webkit2gtk-4.1`, `alsa-lib`. Garde `yt-dlp` à jour s'il cesse de fonctionner.

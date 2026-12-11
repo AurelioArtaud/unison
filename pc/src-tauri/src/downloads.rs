@@ -8,6 +8,8 @@ use tokio::sync::Semaphore;
 use unison_core::model::Track;
 use unison_library::{download_state as ds, Library};
 use unison_net::resolve::Resolver;
+use unison_net::innertube::InnerTube;
+use unison_net::saavn::{self, Saavn};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +40,7 @@ impl Manager {
         let _ = std::fs::remove_file(self.dir.join(format!("{id}.part")));
     }
 
-    pub fn enqueue(&self, app: AppHandle, lib: Arc<Library>, resolver: Resolver, http: reqwest::Client, track: Track) {
+    pub fn enqueue(&self, app: AppHandle, lib: Arc<Library>, resolver: Resolver, (saavn, kbps): (Saavn, u32), yt: InnerTube, http: reqwest::Client, track: Track) {
         if self.path(&track.id).exists() {
             let _ = lib.upsert_download(&track, ds::DONE, 0, 0, 140);
             return;
@@ -53,15 +55,29 @@ impl Manager {
             emit(ds::DOWNLOADING, 0, 0);
             let _ = lib.upsert_download(&track, ds::DOWNLOADING, 0, 0, 140);
             let res: Result<(), String> = async {
-                let s = resolver.resolve(&track.id).await.map_err(|e| e.to_string())?;
-                let total = s.content_length.unwrap_or(0) as i64;
+                let (url, headers, length) = match unison_net::addon::split_id(&track.id) {
+                    Some((saavn::ID, token)) => match saavn.stream(token, kbps).await {
+                        Ok(s) => (s.url.to_string(), s.headers, None),
+                        // Fichier retiré de JioSaavn : on télécharge le même titre depuis YouTube Music, comme à la lecture.
+                        Err(_) => {
+                            let yt_id = unison_session::youtube_match(&yt, &track).await?;
+                            let s = resolver.resolve(&yt_id).await.map_err(|e| e.to_string())?;
+                            (s.url, s.headers.into_iter().collect(), s.content_length)
+                        }
+                    },
+                    _ => {
+                        let s = resolver.resolve(&track.id).await.map_err(|e| e.to_string())?;
+                        (s.url, s.headers.into_iter().collect(), s.content_length)
+                    }
+                };
+                let total = length.unwrap_or(0) as i64;
                 let part = dir.join(format!("{}.part", track.id));
                 let mut file = tokio::fs::File::create(&part).await.map_err(|e| e.to_string())?;
                 let mut pos: u64 = 0;
                 const CHUNK: u64 = 2 * 1024 * 1024;
                 loop {
-                    let mut req = http.get(&s.url).header("Range", format!("bytes={}-{}", pos, pos + CHUNK - 1));
-                    for (k, v) in &s.headers {
+                    let mut req = http.get(&url).header("Range", format!("bytes={}-{}", pos, pos + CHUNK - 1));
+                    for (k, v) in &headers {
                         req = req.header(k.as_str(), v.as_str());
                     }
                     let resp = req.send().await.map_err(|e| e.to_string())?;

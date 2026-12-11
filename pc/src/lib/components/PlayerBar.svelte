@@ -4,6 +4,7 @@
   import Transport from "./Transport.svelte";
   import Progress from "./Progress.svelte";
   import Slider from "./Slider.svelte";
+  import SleepButton from "./SleepButton.svelte";
   import { player } from "../player.svelte";
   const t = $derived(player.current);
   const fav = $derived(t ? player.isFav(t.id) : false);
@@ -31,6 +32,7 @@
   <div class="right">
     <button class="icon-btn" onclick={() => { player.panel = "lyrics"; player.nowPlayingOpen = true; }} aria-label="Paroles" disabled={!t}><Mic2 size={18} /></button>
     <button class="icon-btn" onclick={() => { player.panel = "queue"; player.nowPlayingOpen = true; }} aria-label="File d'attente" disabled={!t}><ListMusic size={18} /></button>
+    <SleepButton />
     <button class="icon-btn" onclick={mute} aria-label="Volume">
       {#if player.volume === 0}<VolumeX size={18} />{:else if player.volume < 0.5}<Volume1 size={18} />{:else}<Volume2 size={18} />{/if}
     </button>
