@@ -12,7 +12,7 @@ pub const URL: &str = "https://oyoweptpwkgniigkcdbh.supabase.co";
 pub const KEY: &str = "sb_publishable_u46OHm0s-qYBXXLep1ih-g_TJ1EPFyc";
 
 const REFRESH_MARGIN_MS: u64 = 60_000;
-/// Page the confirmation email lands on (repository Unison-App/unison-site).
+/// Page the confirmation email lands on (the `site/` directory of this repository).
 const EMAIL_REDIRECT: &str = "https://unison.lthb.fr/auth/confirm/";
 /// Privacy policy shown before sign-up.
 pub const PRIVACY_URL: &str = "https://unison.lthb.fr/confidentialite/";

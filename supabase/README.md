@@ -30,5 +30,5 @@ There is deliberately no `config.toml`: `supabase config push` would reset every
 | Email rate limit | 60 / hour |
 | Templates | "Confirm signup" and "Reset password" in French and English, links use `{{ .ConfirmationURL }}` |
 
-Confirmation links land on `https://unison.lthb.fr/auth/confirm/` (repository `Unison-App/unison-site`), which hands
+Confirmation links land on `https://unison.lthb.fr/auth/confirm/` (the `site/` directory of this repository), which hands
 the session to the Android app. The privacy policy the app links to is `https://unison.lthb.fr/confidentialite/`.

@@ -1,0 +1,18 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fr.lulu.unison",
+      "sha256_cert_fingerprints": ["82:91:3E:13:C2:34:E9:58:BB:B7:A2:69:DD:1D:56:68:86:49:79:85:71:D0:3C:30:E1:12:A6:72:80:92:CB:1B"]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fr.lulu.unison.dev",
+      "sha256_cert_fingerprints": ["B2:E9:92:E0:22:8F:33:AF:CA:DF:EC:E2:FE:71:39:5A:6D:1D:B5:95:03:A2:B4:88:D2:E8:F6:93:7D:07:41:C5"]
+    }
+  }
+]

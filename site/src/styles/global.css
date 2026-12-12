@@ -1,0 +1,215 @@
+@import '@fontsource-variable/bricolage-grotesque/standard.css';
+@import 'tailwindcss';
+
+/* Design tokens: see the table in CLAUDE.md before changing a colour. */
+:root {
+  --header-h: 72px;
+  /* Ambient glow colours, re-tinted per section by motion.ts. */
+  --amb-1: #ff6fb5;
+  --amb-2: #7fd8ff;
+}
+
+@theme {
+  --color-night: #140b2a;
+  --color-plum: #22143f;
+  --color-plum-2: #2e1c52;
+  --color-rose: #ff6fb5;
+  --color-sky: #7fd8ff;
+  --color-lilac: #c9a5ff;
+  --color-paper: #f7f2ff;
+  --color-muted: #f7f2ffb8;
+  --color-faint: #f7f2ff85;
+  --color-line: #f7f2ff1f;
+  --color-line-strong: #f7f2ff33;
+
+  --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@layer base {
+  html {
+    background: var(--color-night);
+    color: var(--color-paper);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: var(--header-h);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--color-lilac);
+    color: var(--color-night);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-lilac);
+    outline-offset: 3px;
+    border-radius: 8px;
+  }
+  img {
+    user-select: none;
+  }
+}
+
+/* Lenis */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+
+@layer components {
+  /* Condensed and heavy: the wordmark and section titles. */
+  .display {
+    font-weight: 780;
+    font-stretch: 80%;
+    letter-spacing: -0.008em;
+    line-height: 0.92;
+  }
+  /* Wide and heavy, set tight: the two-line headlines of the hero and the closing call. */
+  .mega {
+    font-weight: 800;
+    font-stretch: 100%;
+    font-variation-settings: 'opsz' 96;
+    letter-spacing: -0.045em;
+    line-height: 0.86;
+    text-wrap: nowrap;
+  }
+  .title {
+    font-weight: 800;
+    font-stretch: 100%;
+    font-variation-settings: 'opsz' 96;
+    letter-spacing: -0.04em;
+    line-height: 0.92;
+    font-size: clamp(2.6rem, 6.4vw, 5.6rem);
+    text-wrap: balance;
+  }
+  .lead {
+    font-size: clamp(1.1rem, 1.6vw, 1.35rem);
+    line-height: 1.55;
+    color: var(--color-muted);
+    max-width: 38rem;
+    text-wrap: pretty;
+  }
+  .shell {
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    padding-inline: clamp(1.1rem, 4vw, 3rem);
+  }
+  .glass {
+    background: color-mix(in oklab, var(--color-plum) 70%, transparent);
+    backdrop-filter: blur(16px) saturate(1.3);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    border: 1px solid var(--color-line);
+  }
+
+  /* Buttons: instant press feedback, colour change only on real hover devices. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 3.25rem;
+    padding: 0.7rem 1.5rem;
+    border-radius: 999px;
+    font-weight: 620;
+    font-size: 1rem;
+    line-height: 1.1;
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 200ms ease,
+      color 200ms ease,
+      border-color 200ms ease;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    background: var(--color-paper);
+    color: var(--color-night);
+  }
+  .btn-ghost {
+    border: 1px solid var(--color-line-strong);
+    color: var(--color-paper);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover {
+      background: var(--color-lilac);
+    }
+    .btn-ghost:hover {
+      border-color: var(--color-paper);
+    }
+  }
+  .btn small {
+    display: block;
+    font-weight: 450;
+    font-size: 0.78rem;
+    opacity: 0.7;
+    margin-top: 0.15rem;
+  }
+
+  .link {
+    color: var(--color-lilac);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    transition: text-decoration-color 200ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .link:hover {
+      text-decoration-color: transparent;
+    }
+  }
+
+  /* The "in sync" gradient: rose to sky, the two rings of the logo. */
+  .sync-fill {
+    background: linear-gradient(90deg, var(--color-rose), var(--color-lilac) 55%, var(--color-sky));
+  }
+}
+
+/* Words of the hero headline and the lyrics section, sung one by one like the app's lyrics:
+   a rose-to-sky edge sweeps across the word (--p from 0% to 140%), leaving it lit. */
+.karaoke .w {
+  --p: 0%;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--color-paper) calc(var(--p) - 40%),
+    var(--color-rose) calc(var(--p) - 20%),
+    var(--color-sky) var(--p),
+    color-mix(in oklab, var(--color-paper) 26%, transparent) var(--p)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+html:not(.js-motion) .karaoke .w {
+  --p: 140%;
+}
+
+/* Elements are visible by default; .js-motion is set before paint only when motion is allowed. */
+.js-motion [data-reveal='up'],
+.js-motion [data-wall] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

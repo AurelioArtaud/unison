@@ -15,13 +15,13 @@ const HASH: &str = "0429218966f227cdf62c114e100ed905eaa89279a58f615de8b70e755083
 
 fn release(url: &str, digest: &str, flags: &str) -> String {
     format!(
-        r#"{{"tag_name":"v0.2.0",{flags}"body":" Nouveautés ","html_url":"https://github.com/Unison-App/unison/releases/tag/v0.2.0",
+        r#"{{"tag_name":"v0.2.0",{flags}"body":" Nouveautés ","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v0.2.0",
         "assets":[{{"name":"Unison_0.2.0_amd64.deb","browser_download_url":"x"}},
         {{"name":"Unison_0.2.0_amd64.AppImage","size":12,"browser_download_url":"{url}","digest":"{digest}"}}]}}"#
     )
 }
 
-const GOOD: &str = "https://github.com/Unison-App/unison/releases/download/v0.2.0/Unison_0.2.0_amd64.AppImage";
+const GOOD: &str = "https://github.com/LuckyTheCookie/unison/releases/download/v0.2.0/Unison_0.2.0_amd64.AppImage";
 
 #[test]
 fn reads_release_and_appimage() {
@@ -94,8 +94,8 @@ async fn replaces_file_only_when_hash_matches() {
 #[test]
 fn picks_the_newest_release_that_has_an_appimage() {
     // v2.18.0 : correctif Android seul, sans paquet PC ; pc-v0.9.0 : ancien format de tag, ignoré.
-    let android_only = r#"{"tag_name":"v2.18.0","html_url":"https://github.com/Unison-App/unison/releases/tag/v2.18.0","assets":[{"name":"Unison-v2.18.0.apk","browser_download_url":"x"}]}"#;
-    let old = r#"{"tag_name":"pc-v0.9.0","html_url":"https://github.com/Unison-App/unison/releases/tag/pc-v0.9.0","assets":[]}"#;
+    let android_only = r#"{"tag_name":"v2.18.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v2.18.0","assets":[{"name":"Unison-v2.18.0.apk","browser_download_url":"x"}]}"#;
+    let old = r#"{"tag_name":"pc-v0.9.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/pc-v0.9.0","assets":[]}"#;
     let both = release(GOOD, &format!("sha256:{HASH}"), "");
     let r = pick_release(&format!("[{android_only},{old},{both}]")).unwrap();
     assert_eq!(r.version, "0.2.0");

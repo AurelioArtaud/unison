@@ -1,0 +1,64 @@
+---
+import { t, type Locale } from '../../i18n';
+import { links } from '../../data/site';
+import Rings from '../Rings.astro';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale).desktop;
+
+// A decorative QR-like pattern, deterministic so the build is stable.
+const N = 21;
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const finder = (x: number, y: number) =>
+  [
+    [0, 0],
+    [N - 7, 0],
+    [0, N - 7],
+  ].some(([fx, fy]) => x >= fx && x < fx + 7 && y >= fy && y < fy + 7);
+const ring = (x: number, y: number) => {
+  for (const [fx, fy] of [
+    [0, 0],
+    [N - 7, 0],
+    [0, N - 7],
+  ]) {
+    const dx = x - fx;
+    const dy = y - fy;
+    if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+  }
+  return false;
+};
+const cells: [number, number][] = [];
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (finder(x, y) ? ring(x, y) : rand() > 0.52) cells.push([x, y]);
+---
+
+<section id="ordinateur" class="py-28 md:py-36">
+  <div class="shell grid gap-14 md:grid-cols-12 md:items-center">
+    <div class="md:col-span-5">
+      <h2 class="title">{d.title}</h2>
+      <p class="lead mt-6">{d.lead}</p>
+      <p class="mt-6 text-sm text-faint">{d.status}</p>
+      <a href={links.desktop} class="btn btn-ghost mt-8">{d.cta}</a>
+    </div>
+
+    <div class="md:col-span-6 md:col-start-7" aria-hidden="true">
+      <div class="window glass overflow-hidden rounded-2xl">
+        <div class="flex items-center gap-2 border-b border-line px-4 py-3">
+          <span class="size-2.5 rounded-full bg-line-strong"></span>
+          <span class="size-2.5 rounded-full bg-line-strong"></span>
+          <span class="size-2.5 rounded-full bg-line-strong"></span>
+          <span class="ml-3 flex items-center gap-2 text-xs text-faint"><Rings class="h-3 w-auto" id="win-rings" />Unison</span>
+        </div>
+        <div class="grid place-items-center gap-6 px-8 py-12">
+          <svg viewBox={`-2 -2 ${N + 4} ${N + 4}`} class="w-44 rounded-xl bg-paper p-1 sm:w-52">
+            {cells.map(([x, y]) => <rect x={x} y={y} width="1" height="1" fill="#140b2a" />)}
+          </svg>
+          <div class="h-1 w-40 overflow-hidden rounded-full bg-line-strong"><div class="sync-fill h-full w-2/3"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

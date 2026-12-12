@@ -6,7 +6,7 @@ use tokio::io::AsyncWriteExt;
 
 /// Dépôt commun Android + PC. Une release `vX.Y.Z` contient l'APK et les paquets PC (AppImage, deb, rpm), avec le même
 /// numéro de version des deux côtés.
-const REPO: &str = "Unison-App/unison";
+const REPO: &str = "LuckyTheCookie/unison";
 const TAG_PREFIX: &str = "v";
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
 
