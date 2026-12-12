@@ -1,0 +1,8 @@
+# Unison
+
+> Unison is a free, open-source (GPL-3.0) music player for Android 13+. Several phones play the same track at the same instant from a shared queue: the host shows a QR code, friends scan it and join over the same Wi-Fi or with no Wi-Fi (Bluetooth and Wi-Fi Direct). It also has word-by-word synced lyrics, offline downloads, local files, several audio sources (YouTube Music, JioSaavn, custom addons), a monthly Wrapped and a blind test. A Linux desktop version is in development.
+
+- [Home (French)](https://unison.lthb.fr/)
+- [Home (English)](https://unison.lthb.fr/en/)
+- [Android source code](https://github.com/LuckyTheCookie/unison)
+- [Releases (APK)](https://github.com/LuckyTheCookie/unison/releases)

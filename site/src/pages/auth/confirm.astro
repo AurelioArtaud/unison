@@ -1,0 +1,98 @@
+---
+import Base from '../../layouts/Base.astro';
+import Rings from '../../components/Rings.astro';
+import { t, locales } from '../../i18n';
+import { latestRelease } from '../../data/release';
+
+// Strings for both languages: the page picks one from the browser language, since the
+// email link carries no locale. Templated strings are rendered with {email} / {msg} slots.
+const strings = Object.fromEntries(
+  locales.map((l) => {
+    const a = t(l).auth;
+    return [l, { ...a, okLead: a.okLead('{email}'), okLeadNoEmail: a.okLead(''), errorLead: a.errorLead('{msg}') }];
+  })
+);
+const fr = t('fr').auth;
+const release = await latestRelease();
+---
+
+<Base locale="fr" title={fr.title} noindex>
+  <section class="shell flex min-h-[100svh] flex-col justify-center py-[calc(var(--header-h)+2rem)]">
+    <div class="max-w-2xl" data-auth data-strings={JSON.stringify(strings)} aria-live="polite">
+      <Rings class="h-12 w-auto" id="auth-rings" />
+
+      <div data-state="checking" class="mt-10">
+        <p class="lead" data-s="checking">{fr.checking}</p>
+      </div>
+
+      <div data-state="ok" class="mt-10" hidden>
+        <h1 class="title" data-s="okTitle">{fr.okTitle}</h1>
+        <p class="lead mt-5" data-ok-lead></p>
+        <p class="lead mt-2" data-ok-next></p>
+        <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4" data-android hidden>
+          <a class="btn btn-primary" data-open data-s="open">{fr.open}</a>
+          <p class="text-sm text-faint">
+            <span data-s="noApp">{fr.noApp}</span>
+            <a class="link" href={release.apk} data-s="install">{fr.install}</a>
+          </p>
+        </div>
+      </div>
+
+      <div data-state="expired" class="mt-10" hidden>
+        <h1 class="title" data-s="expiredTitle">{fr.expiredTitle}</h1>
+        <p class="lead mt-5" data-s="expiredLead">{fr.expiredLead}</p>
+      </div>
+
+      <div data-state="error" class="mt-10" hidden>
+        <h1 class="title" data-s="errorTitle">{fr.errorTitle}</h1>
+        <p class="lead mt-5" data-error-lead></p>
+      </div>
+
+      <div data-state="empty" class="mt-10" hidden>
+        <h1 class="title" data-s="emptyTitle">{fr.emptyTitle}</h1>
+        <p class="lead mt-5" data-s="emptyLead">{fr.emptyLead}</p>
+        <a class="btn btn-ghost mt-10" href="/" data-s="home">{fr.home}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { readCallback, sessionUser, appIntent } from '../../scripts/auth';
+
+  type Strings = Record<string, string>;
+  const root = document.querySelector<HTMLElement>('[data-auth]')!;
+  const all = JSON.parse(root.dataset.strings!) as Record<'fr' | 'en', Strings>;
+  const lang = navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const s = all[lang];
+  document.documentElement.lang = lang;
+  root.querySelectorAll<HTMLElement>('[data-s]').forEach((el) => (el.textContent = s[el.dataset.s!]));
+
+  const show = (state: string) =>
+    root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
+
+  // Read the fragment once, then drop it from the address bar and history.
+  const result = readCallback(location);
+  if (result.kind !== 'empty') history.replaceState(null, '', location.pathname);
+
+  async function render() {
+    if (result.kind === 'empty') return show('empty');
+    if (result.kind === 'error') {
+      if (result.code === 'otp_expired' || result.code === 'flow_state_expired') return show('expired');
+      root.querySelector('[data-error-lead]')!.textContent = s.errorLead.replace('{msg}', result.description || result.code);
+      return show('error');
+    }
+    const user = await sessionUser(result.session.access_token);
+    if (user === 'invalid') return show('expired');
+    const email = user?.email ?? '';
+    root.querySelector('[data-ok-lead]')!.textContent = email ? s.okLead.replace('{email}', email) : s.okLeadNoEmail;
+    const android = /Android/i.test(navigator.userAgent);
+    root.querySelector('[data-ok-next]')!.textContent = android ? s.okAndroid : s.okOther;
+    if (android) {
+      root.querySelector<HTMLAnchorElement>('[data-open]')!.href = appIntent(result.session, `${location.origin}/#telecharger`);
+      root.querySelector<HTMLElement>('[data-android]')!.hidden = false;
+    }
+    show('ok');
+  }
+  render();
+</script>

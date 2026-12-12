@@ -1,0 +1,49 @@
+---
+import { t, type Locale } from '../../i18n';
+import HeroWall from '../HeroWall.astro';
+import { latestRelease } from '../../data/release';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const all = t(locale);
+const d = all.hero;
+const release = await latestRelease();
+const [first, second] = d.headline;
+const words = second.split(' ');
+---
+
+<section id="top" class="hero relative isolate flex min-h-[100svh] flex-col overflow-hidden pt-[var(--header-h)]" data-hero>
+  <HeroWall phonesLabel={d.wallPhones} />
+
+  <div class="shell flex flex-1 flex-col justify-end pt-20 pb-12 md:pb-16" data-hero-content>
+    <h1 class="mega text-[clamp(2.7rem,14.5vw,11.5rem)]">
+      <span class="block">{first}</span>
+      <span class="karaoke block" data-karaoke-hero>
+        {
+          words.map((w, i) => (
+            <>
+              <span class="w">{w}</span>
+              {i < words.length - 1 && ' '}
+            </>
+          ))
+        }
+      </span>
+    </h1>
+
+    <div class="mt-8 grid gap-8 md:mt-12 md:grid-cols-12 md:items-end">
+      <p class="lead md:col-span-6" data-reveal="up">{d.lead}</p>
+      <div class="flex flex-wrap items-center gap-3 md:col-span-6 md:justify-end" data-reveal="up">
+        <a href={release.apk} class="btn btn-primary">
+          <span>
+            {d.primary}
+            <small>{all.download.version(release.version)}</small>
+          </span>
+        </a>
+        <a href="#ordinateur" class="btn btn-ghost glass">{d.secondary}</a>
+      </div>
+    </div>
+    <p class="mt-8 text-sm text-faint" data-reveal="up">{d.note}</p>
+  </div>
+</section>

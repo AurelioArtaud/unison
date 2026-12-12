@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://unison.lthb.fr/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://unison.lthb.fr/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://unison.lthb.fr/en/"/>
+  </url>
+  <url>
+    <loc>https://unison.lthb.fr/en/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://unison.lthb.fr/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://unison.lthb.fr/en/"/>
+  </url>
+  <url>
+    <loc>https://unison.lthb.fr/confidentialite/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://unison.lthb.fr/confidentialite/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://unison.lthb.fr/en/privacy/"/>
+  </url>
+  <url>
+    <loc>https://unison.lthb.fr/en/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://unison.lthb.fr/confidentialite/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://unison.lthb.fr/en/privacy/"/>
+  </url>
+</urlset>

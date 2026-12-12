@@ -1,0 +1,124 @@
+---
+import '../styles/global.css';
+import { t, homePath, altPath, type Locale } from '../i18n';
+import Nav from '../components/Nav.astro';
+import Atmosphere from '../components/Atmosphere.astro';
+import { links } from '../data/site';
+import { latestRelease } from '../data/release';
+
+interface Props {
+  locale: Locale;
+  title?: string;
+  description?: string;
+  /** Home pages get section links, hreflang pairs and structured data. */
+  home?: boolean;
+  noindex?: boolean;
+}
+
+const { locale, home = false, noindex = false } = Astro.props;
+const d = t(locale);
+const title = Astro.props.title ?? d.meta.title;
+const description = Astro.props.description ?? d.meta.description;
+const site = Astro.site ?? new URL('https://unison.lthb.fr');
+const canonical = new URL(Astro.url.pathname, site).href;
+const ogImage = new URL('/images/og.jpg', site).href;
+const release = await latestRelease();
+
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'MobileApplication',
+  name: 'Unison',
+  operatingSystem: 'Android 13+',
+  applicationCategory: 'MultimediaApplication',
+  softwareVersion: release.version,
+  downloadUrl: release.apk,
+  description: d.meta.description,
+  url: new URL(homePath(locale), site).href,
+  inLanguage: locale,
+  license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  sameAs: [links.android],
+};
+---
+
+<!doctype html>
+<html lang={locale} dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#140b2a" />
+    <meta name="color-scheme" content="dark" />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    {
+      home && (
+        <>
+          <link rel="alternate" hreflang={locale} href={canonical} />
+          <link rel="alternate" hreflang={locale === 'fr' ? 'en' : 'fr'} href={new URL(altPath(locale), site).href} />
+          <link rel="alternate" hreflang="x-default" href={new URL('/', site).href} />
+          <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+        </>
+      )
+    }
+
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/images/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content="Unison" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content={locale === 'fr' ? 'fr_FR' : 'en_US'} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={ogImage} />
+    <link rel="sitemap" href="/sitemap.xml" />
+
+    {
+      home && (
+        <script is:inline>
+          // Supabase falls back to the Site URL (this page) when an email link has no redirect:
+          // hand the auth fragment to the page that understands it, before anything renders.
+          if (/(^|[#&])(access_token|error_code)=/.test(location.hash))
+            location.replace((/(^|[#&])type=recovery(&|$)/.test(location.hash) ? '/auth/reset/' : '/auth/confirm/') + location.hash);
+        </script>
+      )
+    }
+    {
+      home && (
+        <script is:inline>
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('js-motion');
+        </script>
+      )
+    }
+  </head>
+  <body class="bg-night text-paper">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-paper focus:px-4 focus:py-2 focus:text-night"
+      >{d.nav.skip}</a
+    >
+    <Atmosphere />
+    <Nav locale={locale} sections={home} />
+    <main id="main">
+      <slot />
+    </main>
+    <slot name="footer" />
+
+    {
+      home && (
+        <script>
+          import { initMotion } from '../scripts/motion';
+          initMotion();
+        </script>
+      )
+    }
+  </body>
+</html>

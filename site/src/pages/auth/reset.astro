@@ -1,0 +1,130 @@
+---
+import Base from '../../layouts/Base.astro';
+import Rings from '../../components/Rings.astro';
+import { t, locales } from '../../i18n';
+
+// Both languages are rendered; the browser language picks one (the email link carries no locale).
+const strings = Object.fromEntries(
+  locales.map((l) => {
+    const { auth: a, reset: r } = t(l);
+    return [
+      l,
+      {
+        ...r,
+        lead: r.lead('{email}'),
+        leadNoEmail: r.lead(''),
+        checking: a.checking,
+        expiredTitle: a.expiredTitle,
+        expiredLead: r.failed,
+        errorTitle: a.errorTitle,
+        errorLead: a.errorLead('{msg}'),
+        emptyTitle: a.emptyTitle,
+        emptyLead: a.emptyLead,
+        home: a.home,
+      },
+    ];
+  })
+);
+const fr = t('fr');
+---
+
+<Base locale="fr" title={fr.reset.title} noindex>
+  <section class="shell flex min-h-[100svh] flex-col justify-center py-[calc(var(--header-h)+2rem)]">
+    <div class="max-w-xl" data-reset data-strings={JSON.stringify(strings)} aria-live="polite">
+      <Rings class="h-12 w-auto" id="reset-rings" />
+
+      <div data-state="checking" class="mt-10"><p class="lead" data-s="checking">{fr.auth.checking}</p></div>
+
+      <form data-state="form" class="mt-10" hidden>
+        <h1 class="title" data-s="heading">{fr.reset.heading}</h1>
+        <p class="lead mt-4" data-lead></p>
+        <label class="mt-8 block font-semibold" for="password" data-s="label">{fr.reset.label}</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="new-password"
+          minlength="6"
+          maxlength="72"
+          required
+          class="mt-2 h-12 w-full rounded-xl border border-line-strong bg-plum px-4 text-paper outline-none focus:border-lilac"
+        />
+        <p class="mt-2 text-sm text-faint" data-s="hint">{fr.reset.hint}</p>
+        <p class="mt-4 text-rose" data-form-error hidden></p>
+        <button class="btn btn-primary mt-8" type="submit" data-s="submit">{fr.reset.submit}</button>
+      </form>
+
+      <div data-state="done" class="mt-10" hidden>
+        <h1 class="title" data-s="doneTitle">{fr.reset.doneTitle}</h1>
+        <p class="lead mt-5" data-s="doneLead">{fr.reset.doneLead}</p>
+      </div>
+
+      <div data-state="expired" class="mt-10" hidden>
+        <h1 class="title" data-s="expiredTitle">{fr.auth.expiredTitle}</h1>
+        <p class="lead mt-5" data-s="expiredLead">{fr.reset.failed}</p>
+      </div>
+
+      <div data-state="error" class="mt-10" hidden>
+        <h1 class="title" data-s="errorTitle">{fr.auth.errorTitle}</h1>
+        <p class="lead mt-5" data-error-lead></p>
+      </div>
+
+      <div data-state="empty" class="mt-10" hidden>
+        <h1 class="title" data-s="emptyTitle">{fr.auth.emptyTitle}</h1>
+        <p class="lead mt-5" data-s="emptyLead">{fr.auth.emptyLead}</p>
+        <a class="btn btn-ghost mt-10" href="/" data-s="home">{fr.auth.home}</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { readCallback, sessionUser, setPassword } from '../../scripts/auth';
+
+  const root = document.querySelector<HTMLElement>('[data-reset]')!;
+  const all = JSON.parse(root.dataset.strings!) as Record<'fr' | 'en', Record<string, string>>;
+  const lang = navigator.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const s = all[lang];
+  document.documentElement.lang = lang;
+  root.querySelectorAll<HTMLElement>('[data-s]').forEach((el) => (el.textContent = s[el.dataset.s!]));
+  const show = (state: string) =>
+    root.querySelectorAll<HTMLElement>('[data-state]').forEach((el) => (el.hidden = el.dataset.state !== state));
+
+  // The recovery session only lives in this page's memory; it leaves the address bar right away.
+  const result = readCallback(location);
+  if (result.kind !== 'empty') history.replaceState(null, '', location.pathname);
+
+  async function render() {
+    if (result.kind === 'empty') return show('empty');
+    if (result.kind === 'error') {
+      if (result.code === 'otp_expired' || result.code === 'flow_state_expired') return show('expired');
+      root.querySelector('[data-error-lead]')!.textContent = s.errorLead.replace('{msg}', result.description || result.code);
+      return show('error');
+    }
+    const token = result.session.access_token;
+    const user = await sessionUser(token);
+    if (user === 'invalid') return show('expired');
+    const email = user?.email ?? '';
+    root.querySelector('[data-lead]')!.textContent = email ? s.lead.replace('{email}', email) : s.leadNoEmail;
+    show('form');
+
+    const form = root.querySelector<HTMLFormElement>('form')!;
+    const button = form.querySelector<HTMLButtonElement>('button')!;
+    const error = form.querySelector<HTMLElement>('[data-form-error]')!;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = new FormData(form).get('password') as string;
+      button.disabled = true;
+      button.textContent = s.saving;
+      error.hidden = true;
+      const outcome = await setPassword(token, password);
+      button.disabled = false;
+      button.textContent = s.submit;
+      if (outcome === 'ok') return show('done');
+      if (outcome === 'expired') return show('expired');
+      error.textContent = outcome === 'weak' ? s.weak : outcome === 'same' ? s.same : s.failed;
+      error.hidden = false;
+    });
+  }
+  render();
+</script>

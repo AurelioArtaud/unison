@@ -1,0 +1,32 @@
+RewriteEngine On
+
+# www.unison.lthb.fr -> unison.lthb.fr
+RewriteCond %{HTTP_HOST} ^www\.unison\.lthb\.fr$ [NC]
+RewriteRule ^ https://unison.lthb.fr%{REQUEST_URI} [L,R=301]
+
+Options -Indexes
+ErrorDocument 404 /404.html
+
+# Hide dotfiles, except .well-known (Android App Links, ACME).
+RewriteRule (^|/)\.(?!well-known/) - [F]
+
+<Files "assetlinks.json">
+  ForceType application/json
+  Header set Access-Control-Allow-Origin "*"
+</Files>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  # The auth page must never leak its URL fragment or be cached.
+  <If "%{REQUEST_URI} =~ m#^/auth/#">
+    Header always set Cache-Control "no-store"
+    Header always set Referrer-Policy "no-referrer"
+  </If>
+  <FilesMatch "\.(js|css|webp|avif|jpg|png|svg|woff2)$">
+    <If "%{REQUEST_URI} =~ m#^/_astro/#">
+      Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+  </FilesMatch>
+</IfModule>

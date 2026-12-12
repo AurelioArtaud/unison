@@ -1,0 +1,177 @@
+---
+import { t, type Locale } from '../../i18n';
+import { findCover } from '../../data/wall';
+import { coverTint } from '../../data/tint';
+import Demo from '../Demo.astro';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale).features;
+
+// Each demo plays an album and glows in its colour, like the app tints the player from the artwork.
+const albums: Record<string, string> = {
+  offline: 'air--moon-safari',
+  files: 'radiohead--in-rainbows',
+  sources: 'the-weeknd--after-hours',
+  wrapped: 'billie-eilish--hit-me-hard-and-soft',
+  blind: 'mgmt--oracular-spectacular',
+  gapless: 'sza--sos',
+  import: 'coldplay--parachutes',
+};
+const items = await Promise.all(
+  d.items.map(async (item) => {
+    const cover = findCover(albums[item.k])!;
+    return { ...item, cover: cover.image, tint: await coverTint(cover.file) };
+  })
+);
+---
+
+<section id="fonctions" class="pt-16 pb-28 md:pt-12" data-features style={`--count:${items.length}`}>
+  <div class="shell">
+    <h2 class="title max-w-[16ch]">{d.title}</h2>
+  </div>
+
+  <!-- Read like lyrics: the feature in view lights up, its demo shows on the right. -->
+  <div class="track" data-features-track>
+    <div class="stage shell grid md:grid-cols-12 md:items-center md:gap-12">
+      <ol class="list md:col-span-5">
+        {
+          items.map((item, i) => (
+            <li class="item" data-feature={i} data-on={i === 0 ? 'true' : 'false'}>
+              <h3 class="name">{item.t}</h3>
+              <div class="more">
+                <div>
+                  <p class="desc">{item.d}</p>
+                  <div class="inline-demo">
+                    <Demo k={item.k} cover={item.cover} tint={item.tint} demo={d.demo} />
+                  </div>
+                </div>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+
+      <div class="screens md:col-span-7" aria-hidden="true">
+        {
+          items.map((item, i) => (
+            <div class="slot" data-slot={i} data-on={i === 0 ? 'true' : 'false'} style={`--tint:${item.tint}`}>
+              <Demo k={item.k} cover={item.cover} tint={item.tint} demo={d.demo} />
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Default (mobile, or motion turned off): a plain list, each feature with its demo. */
+  .track {
+    margin-top: 3.5rem;
+  }
+  .list {
+    display: grid;
+    gap: 3.5rem;
+  }
+  .name {
+    font-size: clamp(1.9rem, 3.4vw, 3.1rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+  }
+  .desc {
+    margin-top: 1rem;
+    max-width: 32rem;
+    font-size: clamp(1.02rem, 1.3vw, 1.18rem);
+    line-height: 1.6;
+    color: var(--color-muted);
+  }
+  .inline-demo {
+    margin-top: 1.6rem;
+  }
+  .screens {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    /* With motion: the stage stays put while the page scrolls through one feature after the other. */
+    :global(html.js-motion) .track {
+      height: calc(100svh + var(--count) * 55svh);
+      margin-top: 0;
+    }
+    :global(html.js-motion) .stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      padding-top: var(--header-h);
+      align-content: center;
+    }
+    :global(html.js-motion) .list {
+      gap: 0.2rem;
+    }
+    :global(html.js-motion) .name {
+      color: color-mix(in oklab, var(--color-paper) 24%, transparent);
+      transition: color 260ms var(--ease-out);
+    }
+    :global(html.js-motion) .item[data-on='true'] .name {
+      color: var(--color-paper);
+    }
+    :global(html.js-motion) .more {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition:
+        grid-template-rows 280ms var(--ease-out),
+        opacity 200ms ease;
+    }
+    :global(html.js-motion) .more > div {
+      overflow: hidden;
+    }
+    :global(html.js-motion) .item[data-on='true'] .more {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    :global(html.js-motion) .desc {
+      margin-block: 0.7rem 1.2rem;
+    }
+    :global(html.js-motion) .inline-demo {
+      display: none;
+    }
+    :global(html.js-motion) .screens {
+      display: grid;
+    }
+    .slot {
+      grid-area: 1 / 1;
+      position: relative;
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+      transition:
+        opacity 260ms ease,
+        transform 280ms var(--ease-out);
+    }
+    .slot[data-on='true'] {
+      opacity: 1;
+      transform: none;
+    }
+    /* A soft glow in the album's colour, behind the screen. */
+    .slot::before {
+      content: '';
+      position: absolute;
+      inset: 8% 12%;
+      border-radius: 50%;
+      background: var(--tint);
+      filter: blur(70px);
+      opacity: 0.55;
+      z-index: -1;
+    }
+    .slot :global(.screen) {
+      width: min(100%, 36rem);
+      font-size: clamp(0.95rem, 1.15vw, 1.1rem);
+    }
+  }
+</style>

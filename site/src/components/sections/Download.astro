@@ -1,0 +1,103 @@
+---
+import { t, type Locale } from '../../i18n';
+import { latestRelease } from '../../data/release';
+import { links } from '../../data/site';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = t(locale).download;
+const release = await latestRelease();
+const [first, second] = d.headline;
+---
+
+<section id="telecharger" class="py-28 md:py-40">
+  <div class="shell">
+    <h2 class="mega text-[clamp(2.4rem,12vw,9.5rem)]" data-closing>
+      <span class="block">{first}</span>
+      <span class="karaoke block">
+        {
+          second.split(' ').map((w, i, all) => (
+            <>
+              <span class="w">{w}</span>
+              {i < all.length - 1 && ' '}
+            </>
+          ))
+        }
+      </span>
+    </h2>
+  </div>
+  <div class="shell mt-16 grid gap-16 md:mt-24 md:grid-cols-12">
+    <div class="md:col-span-6">
+      <p class="lead">{d.lead}</p>
+      <ol class="mt-10 grid gap-5">
+        {
+          d.steps.map((s, i) => (
+            <li class="grid grid-cols-[2.25rem_1fr] gap-x-3">
+              <span class="grid size-9 place-items-center rounded-full border border-line-strong text-sm font-semibold text-lilac" aria-hidden="true">
+                {i + 1}
+              </span>
+              <p class="pt-1.5 text-muted">{s}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4">
+        <a href={release.apk} class="btn btn-primary">
+          <span>
+            {d.button}
+            <small>{d.version(release.version)}</small>
+          </span>
+        </a>
+        <a href={links.releases} class="link text-sm">{d.releases}</a>
+      </div>
+    </div>
+
+    <div class="md:col-span-5 md:col-start-8">
+      <h3 class="text-xl font-semibold">{d.faqTitle}</h3>
+      <div class="mt-4">
+        {
+          d.faq.map((f) => (
+            <details class="faq border-t border-line">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-semibold">
+                {f.q}
+                <span class="faq-icon" aria-hidden="true" />
+              </summary>
+              <p class="pb-6 text-muted">{f.a}</p>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq-icon {
+    position: relative;
+    flex: none;
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+  .faq-icon::before,
+  .faq-icon::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 1.5px;
+    background: currentColor;
+    transition: transform 200ms var(--ease-out);
+  }
+  .faq-icon::after {
+    transform: rotate(90deg);
+  }
+  details[open] .faq-icon::after {
+    transform: rotate(0deg);
+  }
+</style>

@@ -1,0 +1,189 @@
+---
+import { Image } from 'astro:assets';
+import { wallColumns, type WallTile } from '../data/wall';
+
+interface Props {
+  phonesLabel: string;
+}
+const { phonesLabel } = Astro.props;
+const columns = wallColumns();
+const durations = [64, 50, 72, 56, 68, 52, 60, 74];
+// The track holds 4 copies and scrolls by exactly one, so a column never runs dry.
+const COPIES = 4;
+---
+
+<div class="wall" aria-hidden="true" data-wall>
+  <div class="wall-plane" data-wall-plane>
+    {
+      columns.map((col, c) => (
+        <div class:list={['wall-col', { 'max-md:hidden': c >= 4 }]} style={`--dur:${durations[c]}s;--dir:${c % 2 ? 'reverse' : 'normal'}`}>
+          <div class="wall-track">
+            {Array.from({ length: COPIES }, (_, copy) =>
+              col.map((tile: WallTile) => (
+                <div class={`tile tile-${tile.type}`}>
+                  {tile.type === 'cover' && (
+                    <Image
+                      src={tile.image}
+                      alt=""
+                      width={360}
+                      height={360}
+                      quality={72}
+                      class="size-full object-cover"
+                      loading={copy === 0 ? 'eager' : 'lazy'}
+                    />
+                  )}
+                  {tile.type === 'lyric' && (
+                    <p>
+                      {tile.before} <span class="lit">{tile.word}</span> {tile.after}
+                    </p>
+                  )}
+                  {tile.type === 'sync' && (
+                    <div class="sync">
+                      <div class="bars">
+                        {Array.from({ length: tile.count }, () => (
+                          <i />
+                        ))}
+                      </div>
+                      <p>
+                        <strong>{tile.count}</strong> {phonesLabel}
+                        <br />± {tile.ms} ms
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <div class="wall-shade"></div>
+</div>
+
+<style>
+  .wall {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .wall-plane {
+    --gap: clamp(0.7rem, 1.5vw, 1.6rem);
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(165vw, 1700px);
+    height: 240vh;
+    margin-left: calc(max(165vw, 1700px) / -2);
+    margin-top: -120vh;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: var(--gap);
+    transform: perspective(1600px) rotateX(30deg) rotateZ(-14deg);
+    transform-origin: 50% 40%;
+    will-change: transform;
+  }
+  @media (max-width: 767px) {
+    .wall-plane {
+      width: 230vw;
+      margin-left: -115vw;
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .wall-track {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    animation: wall-scroll var(--dur) linear infinite var(--dir);
+    will-change: transform;
+  }
+  :global(html:not(.js-motion)) .wall-track {
+    animation: none;
+  }
+  .wall.is-paused .wall-track {
+    animation-play-state: paused;
+  }
+  @keyframes wall-scroll {
+    to {
+      transform: translate3d(0, calc(-25% - var(--gap) / 4), 0);
+    }
+  }
+
+  .tile {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--color-plum);
+    box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.6);
+  }
+  .tile-lyric,
+  .tile-sync {
+    display: flex;
+    padding: 1.1em;
+    font-size: clamp(0.8rem, 1.25vw, 1.3rem);
+    line-height: 1.15;
+    border: 1px solid var(--color-line);
+  }
+  .tile-lyric {
+    align-items: flex-end;
+    font-weight: 700;
+    font-stretch: 80%;
+    font-size: clamp(1rem, 1.7vw, 1.9rem);
+    color: color-mix(in oklab, var(--color-paper) 35%, transparent);
+    background: var(--color-plum-2);
+  }
+  .lit {
+    background: linear-gradient(90deg, var(--color-rose), var(--color-sky));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .tile-sync {
+    background: var(--color-night);
+  }
+  .sync {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .bars {
+    display: grid;
+    gap: 0.45em;
+  }
+  .bars i {
+    display: block;
+    height: 0.28em;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--color-rose), var(--color-sky)) 0 0 / 64% 100% no-repeat,
+      color-mix(in oklab, var(--color-paper) 14%, transparent);
+  }
+  .sync p {
+    color: var(--color-muted);
+  }
+  .sync strong {
+    color: var(--color-paper);
+    font-size: 2.2em;
+    font-weight: 780;
+    font-stretch: 78%;
+    line-height: 1;
+  }
+
+  /* Legibility: fade the edges and darken behind the title. */
+  .wall-shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to bottom, color-mix(in oklab, var(--color-night) 70%, transparent) 0%, transparent 18%, transparent 46%, color-mix(in oklab, var(--color-night) 88%, transparent) 82%, var(--color-night) 100%),
+      color-mix(in oklab, var(--color-night) 42%, transparent);
+  }
+  @media (max-width: 767px) {
+    .wall-shade {
+      background:
+        linear-gradient(to bottom, color-mix(in oklab, var(--color-night) 70%, transparent) 0%, transparent 18%, color-mix(in oklab, var(--color-night) 80%, transparent) 32%, var(--color-night) 78%);
+    }
+  }
+</style>

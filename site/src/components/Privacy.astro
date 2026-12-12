@@ -1,0 +1,38 @@
+---
+import Base from '../layouts/Base.astro';
+import Footer from './sections/Footer.astro';
+import type { Locale } from '../i18n';
+import { privacy, updated } from '../data/privacy';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const d = privacy[locale];
+const other = locale === 'fr' ? { href: '/en/privacy/', label: 'Read in English', lang: 'en' } : { href: '/confidentialite/', label: 'Lire en français', lang: 'fr' };
+const date = new Date(updated).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+---
+
+<Base locale={locale} title={`${d.title}, Unison`} description={d.lead}>
+  <article class="shell pt-[calc(var(--header-h)+4rem)] pb-24">
+    <div class="max-w-2xl">
+      <h1 class="title">{d.title}</h1>
+      <p class="lead mt-6">{d.lead}</p>
+      <p class="mt-4 text-sm text-faint">
+        {d.updatedLabel} <time datetime={updated}>{date}</time>.
+        <a class="link ml-2" href={other.href} hreflang={other.lang} lang={other.lang}>{other.label}</a>
+      </p>
+      {
+        d.sections.map((s) => (
+          <section class="mt-12">
+            <h2 class="text-2xl font-bold [font-stretch:85%]">{s.title}</h2>
+            {s.body.map((p) => (
+              <p class="mt-3 leading-relaxed text-muted">{p}</p>
+            ))}
+          </section>
+        ))
+      }
+    </div>
+  </article>
+  <Footer locale={locale} slot="footer" />
+</Base>
