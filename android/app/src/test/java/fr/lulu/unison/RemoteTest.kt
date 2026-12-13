@@ -111,6 +111,16 @@ class RemoteTest {
         override fun take(snapshot: SessionSnapshot) { queue = snapshot }
     }
 
+    @Test fun theQueueIsOnlySentAgainWhenItChanges() {
+        val playing = queue("a", true)
+        assertTrue(Remote.snapshotDue(null, playing, 0))
+        val later = playing.copy(anchor = playing.anchor.copy(positionMs = playing.anchor.positionMs + 60_000))
+        assertFalse(Remote.snapshotDue(playing to 0L, later, 60_000))
+        assertFalse(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 60_000))
+        assertTrue(Remote.snapshotDue(playing to 0L, queue("b", true), 1_000))
+        assertTrue(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 120_000))
+    }
+
     @Test fun playbackMovesToTheChosenDeviceAndBack() = runBlocking {
         val relay = Relay()
         val server = MockWebServer()

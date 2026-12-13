@@ -29,6 +29,9 @@ const HEARTBEAT_EVERY_MS: i64 = 20_000;
 pub const VERSION: u8 = 2;
 /// Celui qui pilote le redit à ce rythme ; sans nouvelles pendant trois fois ce temps, on ne lui envoie plus la file.
 const WATCH_EVERY_MS: i64 = 5_000;
+/// La file n'est renvoyée que quand elle change : elle pèse lourd sur le quota du serveur. Ce rappel rattrape un
+/// message perdu.
+const SNAPSHOT_EVERY_MS: i64 = 120_000;
 /// Au-delà, la file envoyée est coupée : un message du canal a une taille limite.
 const QUEUE_SENT: usize = 200;
 const HISTORY_SENT: usize = 20;
@@ -191,12 +194,12 @@ pub fn state_due(last: Option<&(Option<Playing>, i64)>, now: Option<&Playing>, a
 }
 
 /// La file a-t-elle assez changé pour être renvoyée à ceux qui pilotent ?
-fn snapshot_due(last: Option<&(SessionSnapshot, i64)>, now: &SessionSnapshot, at: i64) -> bool {
+pub fn snapshot_due(last: Option<&(SessionSnapshot, i64)>, now: &SessionSnapshot, at: i64) -> bool {
     let Some((sent, sent_at)) = last else { return true };
     let (a, b) = (&sent.anchor, &now.anchor);
     let expected = a.position_ms + if a.playing { at - sent_at } else { 0 };
     let ids = |s: &SessionSnapshot| s.queue.iter().map(|i| i.uid.clone()).collect::<Vec<_>>();
-    at - sent_at >= STATE_EVERY_MS
+    at - sent_at >= SNAPSHOT_EVERY_MS
         || a.item.as_ref().map(|i| &i.uid) != b.item.as_ref().map(|i| &i.uid)
         || a.playing != b.playing
         || (b.position_ms - expected).abs() > JUMP_MS
@@ -455,7 +458,11 @@ impl Remote {
                             let reaction = self.devices.lock().unwrap().receive(m, &self.device, system_now());
                             match reaction {
                                 Reaction::Nothing => {}
-                                Reaction::SendState => said = None,
+                                // Un appareil qui (re)arrive n'a pas forcément notre file : elle repart aussi.
+                                Reaction::SendState => {
+                                    said = None;
+                                    sent = None;
+                                }
                                 Reaction::Perform(a) => player.perform(a),
                                 Reaction::Sync => self.changed.notify_one(),
                                 // Celui qui nous pilote ne peut pas être piloté par nous en même temps.

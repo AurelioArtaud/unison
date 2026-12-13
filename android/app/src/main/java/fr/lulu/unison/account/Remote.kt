@@ -292,7 +292,8 @@ class Remote(
                         "broadcast" -> if (payload?.string("event") == EVENT) {
                             val message = (payload["payload"] as? JsonObject)?.let(::decode)
                             when (val r = message?.let { devices.receive(it, deviceId, now()) }) {
-                                Reaction.SendState -> said = null
+                                // Un appareil qui (re)arrive n'a pas forcément notre file : elle repart aussi.
+                                Reaction.SendState -> { said = null; sent = null }
                                 is Reaction.Perform -> player.perform(r.action)
                                 Reaction.Sync -> _changed.tryEmit(Unit)
                                 // Celui qui nous pilote ne peut pas être piloté par nous en même temps.
@@ -380,6 +381,11 @@ class Remote(
         const val VERSION = 2
         /** Celui qui pilote le redit à ce rythme ; sans nouvelles pendant trois fois ce temps, on ne lui envoie plus la file. */
         private const val WATCH_EVERY_MS = 5_000L
+        /**
+         * La file n'est renvoyée que quand elle change : elle pèse lourd sur le quota du serveur. Ce rappel rattrape un
+         * message perdu.
+         */
+        private const val SNAPSHOT_EVERY_MS = 120_000L
         /** Au-delà, la file envoyée est coupée : un message du canal a une taille limite. */
         private const val QUEUE_SENT = 200
         private const val HISTORY_SENT = 20
@@ -396,12 +402,12 @@ class Remote(
         }
 
         /** La file a-t-elle assez changé pour être renvoyée à ceux qui pilotent ? */
-        private fun snapshotDue(last: Pair<SessionSnapshot, Long>?, now: SessionSnapshot, at: Long): Boolean {
+        fun snapshotDue(last: Pair<SessionSnapshot, Long>?, now: SessionSnapshot, at: Long): Boolean {
             val (sent, sentAt) = last ?: return true
             val a = sent.anchor
             val b = now.anchor
             val expected = a.positionMs + if (a.playing) at - sentAt else 0
-            return at - sentAt >= STATE_EVERY_MS || a.item?.uid != b.item?.uid || a.playing != b.playing ||
+            return at - sentAt >= SNAPSHOT_EVERY_MS || a.item?.uid != b.item?.uid || a.playing != b.playing ||
                 abs(b.positionMs - expected) > JUMP_MS || sent.repeat != now.repeat || sent.shuffle != now.shuffle ||
                 sent.autoplay != now.autoplay || sent.queue.map { it.uid } != now.queue.map { it.uid }
         }

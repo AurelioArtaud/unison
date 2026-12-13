@@ -7,7 +7,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use unison_core::model::{PlayAnchor, QueueItem, SessionSnapshot, Track};
 use unison_core::protocol::Cmd;
 use unison_net::account::Account;
-use unison_sync::remote::{Action, Devices, Message, Player, Reaction, Remote, state_due};
+use unison_sync::remote::{Action, Devices, Message, Player, Reaction, Remote, snapshot_due, state_due};
 use unison_sync::resume::Playing;
 
 fn track(id: &str) -> Track {
@@ -226,4 +226,18 @@ async fn playback_moves_to_the_chosen_device_and_back() {
     assert_eq!(pc_player.current(), Some(("b".into(), true)));
     assert_eq!(pc_player.shown(), None);
     until("le téléphone se met en pause", || phone_player.current() == Some(("b".into(), false))).await;
+}
+
+#[test]
+fn the_queue_is_only_sent_again_when_it_changes() {
+    let playing = queue("a", true);
+    assert!(snapshot_due(None, &playing, 0));
+    let sent = (playing.clone(), 0);
+    let mut later = playing.clone();
+    later.anchor.position_ms += 60_000;
+    assert!(!snapshot_due(Some(&sent), &later, 60_000), "la lecture avance : rien à redire");
+    assert!(!snapshot_due(Some(&(queue("a", false), 0)), &queue("a", false), 60_000), "en pause : rien à redire");
+    assert!(snapshot_due(Some(&sent), &queue("b", true), 1_000));
+    assert!(snapshot_due(Some(&sent), &queue("a", false), 1_000));
+    assert!(snapshot_due(Some(&(queue("a", false), 0)), &queue("a", false), 120_000));
 }
