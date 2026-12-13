@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio_tungstenite::tungstenite::Message as Frame;
-use unison_core::model::Track;
+use unison_core::model::{PlayAnchor, QueueItem, SessionSnapshot, Track};
+use unison_core::protocol::Cmd;
 use unison_net::account::Account;
 use unison_sync::remote::{Action, Devices, Message, Player, Reaction, Remote, state_due};
 use unison_sync::resume::Playing;
@@ -14,7 +15,12 @@ fn track(id: &str) -> Track {
 }
 
 fn state(from: &str, playing: bool) -> Message {
-    Message::State { from: from.into(), name: "PC".into(), track: Some(track("a")), position_ms: 10_000, playing }
+    Message::State { from: from.into(), name: "PC".into(), track: Some(track("a")), position_ms: 10_000, playing, v: 2 }
+}
+
+fn queue(id: &str, playing: bool) -> SessionSnapshot {
+    let item = QueueItem { uid: format!("uid-{id}"), track: track(id), added_by: "me".into() };
+    SessionSnapshot { anchor: PlayAnchor { item: Some(item), position_ms: 1_000, host_time_ms: 0, playing }, ..Default::default() }
 }
 
 #[test]
@@ -109,28 +115,58 @@ async fn server() -> String {
     url
 }
 
+/// Un faux lecteur : une file, et ce qu'on lui a demandé.
 #[derive(Default)]
 struct Fake {
-    playing: Mutex<Option<Playing>>,
+    queue: Mutex<SessionSnapshot>,
     done: Mutex<Vec<Action>>,
+    mirror: Mutex<Option<SessionSnapshot>>,
+}
+
+impl Fake {
+    fn current(&self) -> Option<(String, bool)> {
+        let q = self.queue.lock().unwrap();
+        q.anchor.item.as_ref().map(|i| (i.track.id.clone(), q.anchor.playing))
+    }
+    fn shown(&self) -> Option<(String, bool)> {
+        let m = self.mirror.lock().unwrap();
+        let m = m.as_ref()?;
+        m.anchor.item.as_ref().map(|i| (i.track.id.clone(), m.anchor.playing))
+    }
 }
 
 impl Player for Fake {
     fn playing(&self) -> Option<Playing> {
-        self.playing.lock().unwrap().clone()
+        let q = self.queue.lock().unwrap();
+        q.anchor.item.as_ref().map(|i| Playing { track: i.track.clone(), position_ms: q.anchor.position_ms, playing: q.anchor.playing })
     }
     fn perform(&self, action: Action) {
         if action == Action::Pause {
-            if let Some(p) = self.playing.lock().unwrap().as_mut() {
-                p.playing = false;
-            }
+            self.queue.lock().unwrap().anchor.playing = false;
         }
         self.done.lock().unwrap().push(action);
+    }
+    fn snapshot(&self) -> Option<SessionSnapshot> {
+        Some(self.queue.lock().unwrap().clone())
+    }
+    fn apply(&self, cmd: Cmd) {
+        let mut q = self.queue.lock().unwrap();
+        match cmd {
+            Cmd::Pause => q.anchor.playing = false,
+            Cmd::PlayAll { tracks, .. } => *q = queue(&tracks[0].id, true),
+            _ => {}
+        }
+    }
+    fn take(&self, snapshot: SessionSnapshot) {
+        *self.queue.lock().unwrap() = snapshot;
+    }
+    fn mirror(&self, snapshot: Option<&SessionSnapshot>) {
+        *self.mirror.lock().unwrap() = snapshot.cloned();
     }
 }
 
 fn start(url: &str, device: &str) -> (Arc<Remote>, Arc<Fake>) {
-    let path = std::env::temp_dir().join(format!("unison-remote-{device}-{}.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("unison-remote-{device}-{}-{}.json", std::process::id(), url.rsplit(':').next().unwrap()));
     let session = json!({ "userId": "user-1", "email": "a@b.c", "accessToken": "t", "refreshToken": "r", "expiresAt": 4_000_000_000_000u64 });
     std::fs::write(&path, session.to_string()).unwrap();
     let account = Arc::new(Account::with_server(path, url, "key"));
@@ -155,7 +191,7 @@ async fn until(what: &str, check: impl Fn() -> bool) {
 async fn one_device_sees_and_pauses_the_other() {
     let url = server().await;
     let (pc, pc_player) = start(&url, "pc");
-    *pc_player.playing.lock().unwrap() = Some(Playing { track: track("a"), position_ms: 1_000, playing: true });
+    *pc_player.queue.lock().unwrap() = queue("a", true);
     let (phone, _) = start(&url, "phone");
 
     until("le téléphone voit le PC", || phone.devices().iter().any(|d| d.id == "pc" && d.playing)).await;
@@ -164,4 +200,30 @@ async fn one_device_sees_and_pauses_the_other() {
     phone.send("pc", Action::Pause);
     until("le PC reçoit la pause", || pc_player.done.lock().unwrap().contains(&Action::Pause)).await;
     until("le téléphone voit la pause", || phone.devices().iter().any(|d| d.id == "pc" && !d.playing)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn playback_moves_to_the_chosen_device_and_back() {
+    let url = server().await;
+    let (pc, pc_player) = start(&url, "pc");
+    let (_phone, phone_player) = start(&url, "phone");
+    *pc_player.queue.lock().unwrap() = queue("a", true);
+    until("le PC peut choisir le téléphone", || pc.devices().iter().any(|d| d.id == "phone" && d.pickable)).await;
+
+    // Choisi d'un seul côté : la musique passe sur le téléphone, qui n'a rien eu à faire.
+    pc.choose(Some("phone"), pc_player.as_ref());
+    until("le téléphone joue", || phone_player.current() == Some(("a".into(), true))).await;
+    assert_eq!(pc_player.current(), Some(("a".into(), false)));
+    until("le PC affiche le téléphone", || pc_player.shown() == Some(("a".into(), true))).await;
+
+    // Un titre lancé depuis le PC part sur le téléphone.
+    pc.send_cmd("phone", Cmd::PlayAll { tracks: vec![track("b")], index: 0, shuffle: false });
+    until("le téléphone joue le nouveau titre", || phone_player.current() == Some(("b".into(), true))).await;
+    until("le PC l'affiche", || pc_player.shown() == Some(("b".into(), true))).await;
+
+    // Retour sur le PC : il continue la lecture, le téléphone s'arrête.
+    pc.choose(None, pc_player.as_ref());
+    assert_eq!(pc_player.current(), Some(("b".into(), true)));
+    assert_eq!(pc_player.shown(), None);
+    until("le téléphone se met en pause", || phone_player.current() == Some(("b".into(), false))).await;
 }

@@ -77,16 +77,30 @@ pub async fn lyrics(s: State<'_, AppState>, track: Track) -> R<Option<Lyrics>> {
 
 #[tauri::command]
 pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
-    s.ctl.snapshot_for_ui()
+    match s.remote.target() {
+        Some(_) => s.remote.mirrored().unwrap_or_default(),
+        None => s.ctl.snapshot_for_ui(),
+    }
 }
 
 #[tauri::command]
 pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
-    s.ctl.dispatch(cmd);
+    match s.remote.target() {
+        Some(device) => s.remote.send_cmd(&device, cmd),
+        None => s.ctl.dispatch(cmd),
+    }
 }
 
 #[tauri::command]
 pub fn play_tracks(s: State<'_, AppState>, tracks: Vec<Track>, index: i32, shuffle: bool, ctx: Option<PlayContext>) {
+    if let Some(device) = s.remote.target() {
+        // Un fichier de ce disque ne peut se jouer qu'ici : on revient sur ce PC.
+        let local = tracks.get(index.max(0) as usize).is_some_and(|t| t.id.starts_with("local:"));
+        if !local {
+            return s.remote.send_cmd(&device, Cmd::PlayAll { tracks, index, shuffle });
+        }
+        s.remote.release(s.remote_player.as_ref());
+    }
     s.ctl.play_tracks(tracks, index, shuffle, ctx);
 }
 
@@ -179,10 +193,12 @@ pub async fn sync_adopt(app: tauri::AppHandle, s: State<'_, AppState>, keep_here
 #[tauri::command]
 pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resume::Offer>> {
     let snap = s.ctl.snapshot();
-    if snap.anchor.playing || snap.shared() {
+    if snap.anchor.playing || snap.shared() || s.remote.target().is_some() {
         return Ok(None);
     }
-    let offer = s.sync.remote_playback().await?;
+    // Un appareil ouvert en ce moment se choisit dans le lecteur : la proposition ne sert que pour un appareil fermé.
+    let open = s.remote.devices();
+    let offer = s.sync.remote_playback().await?.filter(|o| !open.iter().any(|d| d.pickable && d.id == o.device));
     // Déjà au même endroit du même titre : rien à proposer.
     Ok(offer.filter(|o| {
         !snap.anchor.item.as_ref().is_some_and(|i| i.track.id == o.track.id && (snap.anchor.position_ms - o.position_ms).abs() < 5_000)
@@ -208,15 +224,23 @@ pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, positio
     });
 }
 
-/// Les autres appareils du compte qui sont ouverts en ce moment.
-#[tauri::command]
-pub fn remote_devices(s: State<'_, AppState>) -> Vec<unison_sync::remote::Device> {
-    s.remote.devices()
+#[derive(Clone, serde::Serialize)]
+pub struct RemoteStatus {
+    /// L'appareil qu'on pilote ; absent si la musique se joue ici.
+    pub target: Option<String>,
+    pub devices: Vec<unison_sync::remote::Device>,
 }
 
+/// Les autres appareils du compte ouverts en ce moment, et celui qu'on pilote.
 #[tauri::command]
-pub fn remote_send(s: State<'_, AppState>, to: String, action: unison_sync::remote::Action) {
-    s.remote.send(&to, action);
+pub fn remote_status(s: State<'_, AppState>) -> RemoteStatus {
+    RemoteStatus { target: s.remote.target(), devices: s.remote.devices() }
+}
+
+/// Choisit où la musique se joue : `None` pour ce PC.
+#[tauri::command]
+pub fn remote_choose(s: State<'_, AppState>, device: Option<String>) {
+    s.remote.choose(device.as_deref(), s.remote_player.as_ref());
 }
 
 #[tauri::command]

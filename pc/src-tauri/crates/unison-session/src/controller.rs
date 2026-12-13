@@ -545,6 +545,33 @@ impl Controller {
         self.publish(snap);
     }
 
+    /// Continue ici la lecture d'un autre appareil : sa file remplace la nôtre, à la position donnée par l'ancre.
+    pub fn take(&self, from: SessionSnapshot) {
+        if self.in_blind_test() {
+            return;
+        }
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if matches!(st.role, Role::Guest) || st.snap.shared() {
+                return;
+            }
+            let mut next = st.snap.clone();
+            next.queue = from.queue;
+            next.history = from.history;
+            next.anchor = from.anchor;
+            next.anchor.host_time_ms = system_now();
+            next.repeat = from.repeat;
+            next.shuffle = from.shuffle;
+            next.autoplay = from.autoplay;
+            next.queue_order = from.queue_order;
+            next.version += 1;
+            st.ctx = None;
+            st.snap = next.clone();
+            next
+        };
+        self.publish(snap);
+    }
+
     pub fn publish(&self, snap: SessionSnapshot) {
         crate::together::broadcast(self, &snap);
         let hidden = self.st.lock().unwrap().blind.is_some() || snap.blind.is_some();

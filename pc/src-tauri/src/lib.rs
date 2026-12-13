@@ -8,6 +8,8 @@ mod palette;
 mod settings;
 mod update;
 
+use unison_core::model::SessionSnapshot;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
 use unison_audio::Sink;
@@ -21,6 +23,8 @@ pub struct AppState {
     pub account: Arc<unison_net::account::Account>,
     pub sync: Arc<unison_sync::Syncer>,
     pub remote: Arc<unison_sync::remote::Remote>,
+    /// Le lecteur d'ici, tel que le contrôle à distance le manie.
+    pub remote_player: Arc<dyn unison_sync::remote::Player>,
     pub lib: Arc<Library>,
     pub lyrics: LyricsRepository,
     pub settings: Arc<settings::Store>,
@@ -49,11 +53,17 @@ pub fn run() {
             let mpris_ui = mpris.clone();
             let presence = Arc::new(discord::Presence::new(s.discord_enabled));
             let presence_ui = presence.clone();
+            // Vrai pendant qu'on pilote un autre appareil : l'interface montre alors sa lecture, pas la nôtre.
+            let controlling = Arc::new(AtomicBool::new(false));
+            let controlling_ui = controlling.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
                 presence_ui.on_event(&ev);
                 #[cfg(target_os = "linux")]
                 if let Some(m) = mpris_ui.get() {
                     m.on_event(&ev);
+                }
+                if controlling_ui.load(Ordering::Relaxed) && matches!(ev, UiEvent::State { .. } | UiEvent::Position { .. }) {
+                    return;
                 }
                 let _ = handle.emit("unison", ev);
             });
@@ -92,17 +102,19 @@ pub fn run() {
             let remote = Arc::new(unison_sync::remote::Remote::new(account.clone(), &s.device_id, &device_name()));
             start_sync(app.handle().clone(), sync.clone(), remote.clone(), lib.clone());
             start_playback_share(ctl.clone(), account.clone(), sync.clone());
-            let (r, player) = (remote.clone(), Arc::new(RemotePlayer(ctl.clone())));
+            let remote_player: Arc<dyn unison_sync::remote::Player> =
+                Arc::new(RemotePlayer { ctl: ctl.clone(), app: app.handle().clone(), controlling });
+            let (r, player) = (remote.clone(), remote_player.clone());
             tauri::async_runtime::spawn(async move { r.run(player).await });
             // L'interface reçoit la liste des autres appareils quand elle change, sans la redemander sans cesse.
             let (r, handle) = (remote.clone(), app.handle().clone());
             tauri::async_runtime::spawn(async move {
                 let mut shown = r.watch();
                 while shown.changed().await.is_ok() {
-                    let _ = handle.emit("remote-devices", r.devices());
+                    let _ = handle.emit("remote-status", commands::RemoteStatus { target: r.target(), devices: r.devices() });
                 }
             });
-            app.manage(AppState { account, sync, remote, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
+            app.manage(AppState { account, sync, remote, remote_player, ctl, local, lib, lyrics, settings: store, downloads: downloads::Manager::new(data_dir.join("downloads")), presence, personal: Default::default(), palettes: Default::default() });
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -164,8 +176,8 @@ pub fn run() {
             commands::sync_adopt,
             commands::resume_offer,
             commands::resume_play,
-            commands::remote_devices,
-            commands::remote_send,
+            commands::remote_status,
+            commands::remote_choose,
             commands::account_delete,
             commands::set_name,
             commands::favorites,
@@ -274,34 +286,71 @@ fn start_sync(app: tauri::AppHandle, sync: Arc<unison_sync::Syncer>, remote: Arc
     });
 }
 
-/// Le lecteur de ce PC, tel que les autres appareils du compte le voient et le commandent. Pendant une session à
-/// plusieurs, il ne se montre pas : la musique est celle de tout le monde. Ni pendant un blind test : le titre est caché.
-struct RemotePlayer(Controller);
+/// Le lecteur de ce PC, tel que les autres appareils du compte le voient et le pilotent, et l'interface qui montre
+/// celui qu'on pilote. Pendant une session à plusieurs, il ne se montre pas : la musique est celle de tout le monde.
+/// Ni pendant un blind test : le titre est caché.
+struct RemotePlayer {
+    ctl: Controller,
+    app: tauri::AppHandle,
+    controlling: Arc<AtomicBool>,
+}
+
+impl RemotePlayer {
+    fn private(&self) -> bool {
+        self.ctl.snapshot().shared() || self.ctl.in_blind_test()
+    }
+}
 
 impl unison_sync::remote::Player for RemotePlayer {
     fn playing(&self) -> Option<unison_sync::resume::Playing> {
-        let snap = self.0.snapshot();
-        let item = snap.anchor.item.as_ref().filter(|_| !snap.shared() && !self.0.in_blind_test())?;
-        Some(unison_sync::resume::Playing {
-            track: item.track.clone(),
-            position_ms: snap.anchor.position_at(self.0.host_now()).max(0),
-            playing: snap.anchor.playing,
-        })
+        let snap = unison_sync::remote::Player::snapshot(self)?;
+        let item = snap.anchor.item?;
+        Some(unison_sync::resume::Playing { track: item.track, position_ms: snap.anchor.position_ms, playing: snap.anchor.playing })
     }
 
     fn perform(&self, action: unison_sync::remote::Action) {
         use unison_core::protocol::Cmd;
         use unison_sync::remote::Action;
-        if self.0.snapshot().shared() || self.0.in_blind_test() {
-            return;
-        }
-        self.0.dispatch(match action {
+        self.apply(match action {
             Action::Play => Cmd::Resume,
             Action::Pause => Cmd::Pause,
             Action::Next => Cmd::Skip,
             Action::Previous => Cmd::Previous,
             Action::Seek { position_ms } => Cmd::Seek { position_ms },
         });
+    }
+
+    fn snapshot(&self) -> Option<SessionSnapshot> {
+        if self.private() {
+            return None;
+        }
+        let mut snap = self.ctl.snapshot();
+        snap.anchor.position_ms = snap.anchor.position_at(self.ctl.host_now()).max(0);
+        snap.anchor.host_time_ms = 0;
+        Some(snap)
+    }
+
+    fn apply(&self, cmd: unison_core::protocol::Cmd) {
+        if !self.private() {
+            self.ctl.dispatch(cmd);
+        }
+    }
+
+    fn take(&self, snapshot: SessionSnapshot) {
+        self.ctl.take(snapshot);
+    }
+
+    fn mirror(&self, snapshot: Option<&SessionSnapshot>) {
+        self.controlling.store(snapshot.is_some(), Ordering::Relaxed);
+        let snap = snapshot.cloned().unwrap_or_else(|| self.ctl.snapshot_for_ui());
+        let position = UiEvent::Position {
+            uid: snap.anchor.item.as_ref().map(|i| i.uid.clone()),
+            position_ms: snap.anchor.position_ms,
+            playing: snap.anchor.playing,
+            loading: false,
+        };
+        let _ = self.app.emit("unison", UiEvent::State { snapshot: snap });
+        let _ = self.app.emit("unison", position);
     }
 }
 

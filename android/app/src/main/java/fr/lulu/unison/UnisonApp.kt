@@ -44,6 +44,9 @@ import fr.lulu.unison.account.Account
 import fr.lulu.unison.account.DeviceSyncStore
 import fr.lulu.unison.account.LibrarySync
 import fr.lulu.unison.account.Remote
+import fr.lulu.unison.library.LocalTrackId
+import fr.lulu.unison.model.SessionSnapshot
+import fr.lulu.unison.session.RemoteSession
 import fr.lulu.unison.account.Resume
 import fr.lulu.unison.session.Cmd
 import fr.lulu.unison.update.UpdateManager
@@ -139,6 +142,57 @@ class AppGraph(private val app: Application) {
     val librarySync = LibrarySync(File(app.noBackupFilesDir, "account-sync.json"), account, DeviceSyncStore(library, wrapped), http, prefs.deviceId)
     /** Les autres appareils du compte, à voir et à piloter en direct. */
     val remote = Remote(account, http, prefs.deviceId, Resume.deviceName)
+    /**
+     * Le lecteur de ce téléphone, tel que le contrôle à distance le manie. À plusieurs ou en blind test, il ne se
+     * montre pas : la musique n'est pas seulement la sienne.
+     */
+    val remotePlayer: Remote.Player = object : Remote.Player {
+        private fun mine() = sessions.local.snapshot.value.let { !it.shared && it.blind == null } && sessions.guest.value == null
+
+        override fun playing(): Resume.Playing? {
+            if (!mine() || !sessions.listenHere.value) return null
+            val s = sessions.local.snapshot.value
+            val item = s.anchor.item ?: return null
+            return Resume.Playing(item.track, s.anchor.positionAt(System.currentTimeMillis()).coerceAtLeast(0), s.anchor.playing)
+        }
+
+        override fun snapshot() = if (!mine()) null else sessions.local.snapshot.value.let { s ->
+            s.copy(anchor = s.anchor.copy(positionMs = s.anchor.positionAt(System.currentTimeMillis()).coerceAtLeast(0), hostTimeMs = 0))
+        }
+
+        override fun perform(action: Remote.Action) = apply(
+            when (action) {
+                Remote.Action.Play -> Cmd.Resume
+                Remote.Action.Pause -> Cmd.Pause
+                Remote.Action.Next -> Cmd.Skip
+                Remote.Action.Previous -> Cmd.Previous
+                is Remote.Action.Seek -> Cmd.Seek(action.positionMs)
+            }
+        )
+
+        // Le canal tourne hors du fil principal ; le lecteur, lui, se commande depuis celui-ci.
+        override fun apply(cmd: Cmd) {
+            scope.launch { if (mine()) sessions.local.send(cmd) }
+        }
+
+        override fun take(snapshot: SessionSnapshot) {
+            scope.launch {
+                if (!mine()) return@launch
+                sessions.setListenHere(true)
+                sessions.local.take(snapshot)
+            }
+        }
+    }
+
+    /** Une demande faite pendant qu'on pilote [target] : envoyée là-bas, sauf pour un fichier de ce téléphone. */
+    private fun forward(target: String, cmd: Cmd) {
+        val local = cmd is Cmd.PlayTracks && cmd.tracks.getOrNull(cmd.index)?.let { LocalTrackId.isLocal(it.id) } == true
+        if (!local) return remote.sendCmd(target, cmd)
+        remote.release()
+        sessions.stopControl()
+        sessions.local.send(cmd)
+    }
+
     /** L'app est à l'écran (au moins une activité visible). */
     val foreground: StateFlow<Boolean> = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
         .map { it.isAtLeast(Lifecycle.State.STARTED) }
@@ -173,34 +227,15 @@ class AppGraph(private val app: Application) {
         // Compte : les autres appareils voient ce qui joue ici et peuvent le piloter. À plusieurs ou en blind test, le
         // téléphone ne se montre pas : la musique n'est pas seulement la sienne.
         // Le canal n'est ouvert que si l'app est à l'écran ou joue : en arrière-plan sans musique, rien ne tourne.
-        val remoteActive = combine(foreground, sessions.snapshot.map { it.anchor.playing }) { shown, playing -> shown || playing }
+        val remoteActive = combine(foreground, sessions.local.snapshot.map { it.anchor.playing }) { shown, playing -> shown || playing }
             .stateIn(scope, SharingStarted.Eagerly, false)
-        scope.launch(Dispatchers.Default) {
-            remote.run(object : Remote.Player {
-                private fun mine() = sessions.snapshot.value.let { !it.shared && it.blind == null && sessions.listenHere.value }
-
-                override fun playing(): Resume.Playing? {
-                    val s = sessions.snapshot.value
-                    val item = s.anchor.item?.takeIf { mine() } ?: return null
-                    return Resume.Playing(item.track, s.anchor.positionAt(sessions.hostNow()).coerceAtLeast(0), s.anchor.playing)
-                }
-
-                // Le canal tourne hors du fil principal ; le lecteur, lui, se commande depuis celui-ci.
-                override fun perform(action: Remote.Action) {
-                    scope.launch {
-                        if (!mine()) return@launch
-                        sessions.send(
-                            when (action) {
-                                Remote.Action.Play -> Cmd.Resume
-                                Remote.Action.Pause -> Cmd.Pause
-                                Remote.Action.Next -> Cmd.Skip
-                                Remote.Action.Previous -> Cmd.Previous
-                                is Remote.Action.Seek -> Cmd.Seek(action.positionMs)
-                            }
-                        )
-                    }
-                }
-            }, remoteActive)
+        scope.launch(Dispatchers.Default) { remote.run(remotePlayer, remoteActive) }
+        // Pendant qu'on en pilote un, l'app entière montre sa file au lieu de la nôtre.
+        scope.launch {
+            remote.target.collect { target ->
+                if (target == null) sessions.stopControl()
+                else sessions.control(RemoteSession(sessions.local.me, remote.mirror) { cmd -> forward(target, cmd) })
+            }
         }
         // Compte : on dit ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
         scope.launch {

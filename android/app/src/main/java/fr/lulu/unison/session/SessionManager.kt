@@ -109,8 +109,27 @@ class SessionManager(
         local.localPlayback = value
     }
 
+    /** La valeur de [listenHere] d'avant qu'on pilote un autre appareil. */
+    private var heardHere = true
+
+    /** Pilote un autre appareil : sa file s'affiche à la place de la nôtre, et rien ne sort ici. */
+    fun control(remote: RemoteSession) {
+        if (_guest.value != null || local.snapshot.value.shared || joinInfo.value != null) return
+        if (_active.value !is RemoteSession) heardHere = _listenHere.value
+        _listenHere.value = false
+        _active.value = remote
+    }
+
+    /** Revient à notre propre file. */
+    fun stopControl() {
+        if (_active.value !is RemoteSession) return
+        _active.value = local
+        _listenHere.value = heardHere
+    }
+
     /** Ouvre la file en cours à d'autres téléphones ; la musique continue. */
     suspend fun share(kind: TransportKind): JoinInfo = gate.withLock {
+        stopControl()
         leaveGuest()
         val p = prefs.current()
         val sessionId = randomToken(8)
@@ -130,6 +149,7 @@ class SessionManager(
 
     /** Rejoint la session de quelqu'un : sa file remplace la nôtre le temps de la session. */
     suspend fun join(info: JoinInfo) = gate.withLock {
+        stopControl()
         leaveGuest()
         local.unshare()
         local.send(Cmd.Pause)

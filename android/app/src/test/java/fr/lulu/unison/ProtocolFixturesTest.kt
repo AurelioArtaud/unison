@@ -1,7 +1,12 @@
 package fr.lulu.unison
 
 import fr.lulu.unison.account.Remote
+import fr.lulu.unison.model.PlayAnchor
+import fr.lulu.unison.model.QueueItem
+import fr.lulu.unison.model.RepeatMode
+import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.session.Cmd
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -35,15 +40,23 @@ class ProtocolFixturesTest {
 
     private val track = Track("a", "Titre", "Artiste", "Album", "https://example.com/a.jpg", 200_000, false)
 
+    private val item = QueueItem("u", track, "me")
+    private val snapshot = SessionSnapshot(
+        queue = listOf(item), anchor = PlayAnchor(item, 5_000, 0, true), repeat = RepeatMode.ALL,
+    )
+
     private val expected: Map<String, Remote.Message> = mapOf(
         "hello" to Remote.Message.Hello("pc"),
-        "stateIdle" to Remote.Message.State("pc", "Bureau", null, 0, false),
-        "statePlaying" to Remote.Message.State("pc", "Bureau", track, 10_000, true),
+        "stateIdle" to Remote.Message.State("pc", "Bureau", null, 0, false, 2),
+        "statePlaying" to Remote.Message.State("pc", "Bureau", track, 10_000, true, 2),
         "play" to Remote.Message.Command("pc", "phone", Remote.Action.Play),
         "pause" to Remote.Message.Command("pc", "phone", Remote.Action.Pause),
         "next" to Remote.Message.Command("pc", "phone", Remote.Action.Next),
         "previous" to Remote.Message.Command("pc", "phone", Remote.Action.Previous),
         "seek" to Remote.Message.Command("pc", "phone", Remote.Action.Seek(5_000)),
+        "watch" to Remote.Message.Watch("pc", "phone"),
+        "cmd" to Remote.Message.Control("pc", "phone", Cmd.PlayTracks(listOf(track))),
+        "transfer" to Remote.Message.Transfer("pc", "phone", snapshot),
         "changed" to Remote.Message.Changed("pc"),
         "bye" to Remote.Message.Bye("pc"),
     )

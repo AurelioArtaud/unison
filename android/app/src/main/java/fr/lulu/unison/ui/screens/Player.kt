@@ -164,6 +164,11 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
     val sleepLabel = rememberSleepLabel(vm)
     var sleepOpen by remember { mutableStateOf(false) }
     if (sleepOpen) SleepTimerSheet(vm, onDismiss = { sleepOpen = false })
+    val devices by vm.remoteDevices.collectAsStateWithLifecycle()
+    val remoteTarget by vm.remoteTarget.collectAsStateWithLifecycle()
+    val remoteName = devices.firstOrNull { it.id == remoteTarget }?.name
+    var devicesOpen by remember { mutableStateOf(false) }
+    if (devicesOpen) DeviceSheet(vm, onDismiss = { devicesOpen = false })
 
     // Le glisser vers le bas (qui abaisse le lecteur en suivant le doigt) est géré par PlayerSheet.
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -239,6 +244,7 @@ fun PlayerScreen(vm: AppViewModel, page: PlayerPage, onPage: (PlayerPage) -> Uni
             Transport(vm, snap)
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 PageToggle(R.drawable.ic_lyrics_line, R.drawable.ic_lyrics_fill, "Paroles", page == PlayerPage.Lyrics) { onPage(if (page == PlayerPage.Lyrics) PlayerPage.Art else PlayerPage.Lyrics) }
+                PageToggle(R.drawable.ic_headphone_line, R.drawable.ic_headphone_fill, remoteName ?: "Appareils", remoteTarget != null) { devicesOpen = true }
                 PageToggle(R.drawable.ic_group_line, R.drawable.ic_group_fill, if (snap.shared) "${snap.members.size}" else "Ensemble", snap.shared, onClick = nav.together)
                 PageToggle(R.drawable.ic_queue_line, R.drawable.ic_queue_line, "File", page == PlayerPage.Queue) { onPage(if (page == PlayerPage.Queue) PlayerPage.Art else PlayerPage.Queue) }
             }
