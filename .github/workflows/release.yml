@@ -1,7 +1,7 @@
 name: Release
-# Pushing a tag vX.Y.Z builds the signed Android APK and the desktop packages (AppImage, deb, rpm) and publishes them
-# together in one GitHub release, marked "Latest" (the phone's updater reads the latest release, the desktop's reads
-# the newest one that has an AppImage). The tag must match the version in both apps.
+# Pushing a tag vX.Y.Z builds the signed Android APK and the desktop packages (AppImage, deb, rpm, Windows installer)
+# and publishes them together in one GitHub release, marked "Latest" (the phone's updater reads the latest release,
+# the desktop's reads the newest one that has its own package: the AppImage on Linux, the installer on Windows). The tag must match the version in both apps.
 # On a pull request that changes this file, everything is built but nothing is published.
 on:
   push:
@@ -95,9 +95,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: desktop, path: out/, if-no-files-found: error }
 
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10, package_json_file: pc/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: pc/pnpm-lock.yaml }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: pc/src-tauri }
+      - run: pnpm install --frozen-lockfile
+      - name: Build the installer
+        run: pnpm tauri build --bundles nsis
+      # The desktop updater looks for an asset named "…_x64-setup.exe".
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/nsis/*_x64-setup.exe ../out/
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/, if-no-files-found: error }
+
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, android, desktop]
+    needs: [version, android, desktop, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

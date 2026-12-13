@@ -26,7 +26,7 @@ impl Default for Settings {
         use rand::Rng;
         let mut r = rand::rng();
         let id: String = (0..16).map(|_| char::from(b"0123456789abcdef"[r.random_range(0..16)])).collect();
-        let name = std::env::var("USER").unwrap_or_else(|_| "Moi".into());
+        let name = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "Moi".into());
         Self { device_id: id, name, color: 0xFF8B5CF6u32 as i32, bass: 0, volume: 1.0, yt_dlp: "yt-dlp".into(), data_saver: false, prefer_saavn: false, accent: None, discord_enabled: false, tray: true, sources: vec![], yt_cookies_browser: String::new() }
     }
 }

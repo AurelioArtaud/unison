@@ -1,4 +1,5 @@
-//! Intégration MPRIS : touches média, widgets de bureau (waybar, KDE Connect, playerctl…).
+//! Touches média et lecteur affiché par le système : MPRIS sous Linux (waybar, KDE Connect, playerctl…), contrôles
+//! média de Windows (SMTC : touches du clavier, panneau du volume, écran de verrouillage).
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -18,8 +19,9 @@ pub struct Mpris {
 }
 
 impl Mpris {
-    pub fn new(ctl: Controller) -> Option<Mpris> {
-        let mut controls = MediaControls::new(PlatformConfig { dbus_name: "unison", display_name: "Unison", hwnd: None }).ok()?;
+    /// `hwnd` : fenêtre principale, obligatoire sous Windows, ignorée ailleurs.
+    pub fn new(ctl: Controller, hwnd: Option<*mut std::ffi::c_void>) -> Option<Mpris> {
+        let mut controls = MediaControls::new(PlatformConfig { dbus_name: "unison", display_name: "Unison", hwnd }).ok()?;
         let c = ctl.clone();
         controls
             .attach(move |e: MediaControlEvent| {

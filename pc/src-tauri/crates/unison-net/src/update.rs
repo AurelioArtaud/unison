@@ -4,7 +4,8 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use tokio::io::AsyncWriteExt;
 
-/// Dépôt commun Android + PC. Une release `vX.Y.Z` contient l'APK et les paquets PC (AppImage, deb, rpm), avec le même
+/// Dépôt commun Android + PC. Une release `vX.Y.Z` contient l'APK et les paquets PC (AppImage, deb, rpm, installateur
+/// Windows), avec le même
 /// numéro de version des deux côtés.
 const REPO: &str = "LuckyTheCookie/unison";
 const TAG_PREFIX: &str = "v";
@@ -25,6 +26,15 @@ pub struct Release {
     pub page: String,
     /// AppImage de cette version, seulement si GitHub en donne l'empreinte.
     pub appimage: Option<Asset>,
+    /// Installateur Windows (NSIS, `…_x64-setup.exe`) de cette version, seulement si GitHub en donne l'empreinte.
+    pub windows: Option<Asset>,
+}
+
+impl Release {
+    /// Paquet qui met à jour ce système : l'installateur sous Windows, l'AppImage ailleurs.
+    pub fn installer(&self) -> Option<&Asset> {
+        if cfg!(windows) { self.windows.as_ref() } else { self.appimage.as_ref() }
+    }
 }
 
 /// « v1.2.3-beta » → [1, 2, 3].
@@ -46,11 +56,12 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     (0..a.len().max(b.len())).map(|i| (at(&a, i), at(&b, i))).find(|(x, y)| x != y).is_some_and(|(x, y)| x > y)
 }
 
-/// Release la plus récente qui contient une AppImage, dans la liste renvoyée par GitHub (déjà triée du plus récent au
-/// plus ancien). Une release sans paquet PC (correctif Android seul, ou construction PC ratée) est sautée.
+/// Release la plus récente qui contient le paquet de ce système (voir [`Release::installer`]), dans la liste renvoyée
+/// par GitHub (déjà triée du plus récent au plus ancien). Une release sans paquet PC (correctif Android seul, ou
+/// construction PC ratée) est sautée.
 pub fn pick_release(text: &str) -> Option<Release> {
     let list: Value = serde_json::from_str(text).ok()?;
-    list.as_array()?.iter().filter_map(release_of).find(|r| r.appimage.is_some())
+    list.as_array()?.iter().filter_map(release_of).find(|r| r.installer().is_some())
 }
 
 /// Lit une release ; `None` pour un brouillon, une préversion, un autre tag que `vX.Y.Z` ou une réponse incomplète.
@@ -71,19 +82,22 @@ fn release_of(o: &Value) -> Option<Release> {
     }
     let repo = format!("https://github.com/{REPO}/releases/");
     let page = Some(str_of(o, "html_url")).filter(|u| u.starts_with(&repo))?;
-    let appimage = o.get("assets").and_then(Value::as_array).and_then(|assets| {
-        assets.iter().find_map(|a| {
-            let name = str_of(a, "name");
-            if !name.ends_with(".AppImage") || !(name.contains("amd64") || name.contains("x86_64")) {
-                return None;
-            }
-            let url = Some(str_of(a, "browser_download_url")).filter(|u| u.starts_with(&format!("{repo}download/")))?;
-            let digest = str_of(a, "digest");
-            let sha256 = digest.strip_prefix("sha256:").filter(|h| h.len() == 64)?.to_lowercase();
-            Some(Asset { url, sha256, size: a.get("size").and_then(Value::as_u64).unwrap_or(0) })
+    let asset = |wanted: fn(&str) -> bool| {
+        o.get("assets").and_then(Value::as_array).and_then(|assets| {
+            assets.iter().find_map(|a| {
+                if !wanted(&str_of(a, "name")) {
+                    return None;
+                }
+                let url = Some(str_of(a, "browser_download_url")).filter(|u| u.starts_with(&format!("{repo}download/")))?;
+                let digest = str_of(a, "digest");
+                let sha256 = digest.strip_prefix("sha256:").filter(|h| h.len() == 64)?.to_lowercase();
+                Some(Asset { url, sha256, size: a.get("size").and_then(Value::as_u64).unwrap_or(0) })
+            })
         })
-    });
-    Some(Release { version, notes: str_of(o, "body").trim().chars().take(4_000).collect(), page, appimage })
+    };
+    let appimage = asset(|name| name.ends_with(".AppImage") && (name.contains("amd64") || name.contains("x86_64")));
+    let windows = asset(|name| name.ends_with("_x64-setup.exe"));
+    Some(Release { version, notes: str_of(o, "body").trim().chars().take(4_000).collect(), page, appimage, windows })
 }
 
 fn client() -> Result<reqwest::Client, String> {

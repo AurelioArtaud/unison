@@ -132,13 +132,15 @@ A YouTube Music player with a shared queue, offline downloads and word-by-word l
 - **Library** (`library/`, `artists/`): Room database (schema versioned in `android/app/schemas/`) for favourites, playlists, history, downloads and followed artists.
 - **Import** (`importer/`): a RFC 4180 CSV parser with columns detected by header name, then a scored YouTube Music search per line.
 
-The Android app lives in [`android/`](android), the desktop (Linux) app in [`pc/`](pc), and the account backend in `supabase/`.
+The Android app lives in [`android/`](android), the desktop (Linux and Windows) app in [`pc/`](pc), and the account backend in `supabase/`.
 
 ---
 
 ## 📲 Installation
 
 Download the latest APK from the [**Releases**](../../releases/latest) page, then open it on your phone (allow installation from your browser if Android asks). After that, updates are handled from inside the app.
+
+On a computer, the same page has the desktop app: the AppImage, `.deb` or `.rpm` for Linux, and `Unison_X.Y.Z_x64-setup.exe` for Windows 10 and 11 (it also needs [yt-dlp](https://github.com/yt-dlp/yt-dlp): `winget install yt-dlp`). See [`pc/README.md`](pc/README.md).
 
 **Requirements**
 - Android 13 or newer.
@@ -177,11 +179,11 @@ Without this file the build simply isn't signed with your key.
 
 ### Publishing a release (Android and desktop together)
 
-One release holds everything: the APK, the AppImage, the `.deb` and the `.rpm`, under one version number.
+One release holds everything: the APK, the AppImage, the `.deb`, the `.rpm` and the Windows installer (`…_x64-setup.exe`), under one version number.
 
 1. Bump the version in `android/app/build.gradle.kts` (`versionName`, and `versionCode` + 1) and in `pc/package.json`, `pc/src-tauri/tauri.conf.json` and `pc/src-tauri/Cargo.toml`, through a pull request.
 2. Once it is merged, tag `main`: `git tag v2.17.0 && git push origin v2.17.0`.
-3. The **Release** workflow checks that the tag and both apps carry the same version, builds the signed APK and the desktop packages, and publishes them in one release marked "Latest". The phone's updater reads that latest release; the desktop's reads the newest release that has an AppImage.
+3. The **Release** workflow checks that the tag and both apps carry the same version, builds the signed APK and the desktop packages, and publishes them in one release marked "Latest". The phone's updater reads that latest release; the desktop's reads the newest release that has its own package (the AppImage on Linux, the installer on Windows).
 
 The workflow signs the APK with the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 

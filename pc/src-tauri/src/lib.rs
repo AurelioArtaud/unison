@@ -2,7 +2,7 @@ mod commands;
 mod discord;
 mod downloads;
 mod local;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod mpris;
 mod palette;
 mod settings;
@@ -43,15 +43,15 @@ pub fn run() {
             let s = store.get();
             let lib = Arc::new(Library::open(&data_dir.join("library.db")).map_err(|e| e.to_string())?);
             let handle = app.handle().clone();
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             let mpris: Arc<std::sync::OnceLock<mpris::Mpris>> = Arc::new(std::sync::OnceLock::new());
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             let mpris_ui = mpris.clone();
             let presence = Arc::new(discord::Presence::new(s.discord_enabled));
             let presence_ui = presence.clone();
             let ui: unison_session::UiSink = Arc::new(move |ev: UiEvent| {
                 presence_ui.on_event(&ev);
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", windows))]
                 if let Some(m) = mpris_ui.get() {
                     m.on_event(&ev);
                 }
@@ -72,8 +72,8 @@ pub fn run() {
                 ui,
                 rt,
             )?;
-            #[cfg(target_os = "linux")]
-            if let Some(m) = mpris::Mpris::new(ctl.clone()) {
+            #[cfg(any(target_os = "linux", windows))]
+            if let Some(m) = mpris::Mpris::new(ctl.clone(), main_hwnd(app)) {
                 let _ = mpris.set(m);
             }
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
@@ -245,11 +245,22 @@ fn leave(app: &tauri::AppHandle) {
 
 /// Le nom de cet ordinateur, tel que les autres appareils l'affichent.
 pub fn device_name() -> String {
-    std::fs::read_to_string("/etc/hostname")
-        .ok()
-        .map(|h| h.trim().to_owned())
-        .filter(|h| !h.is_empty() && h != "localhost")
-        .unwrap_or_else(|| "Ordinateur".into())
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(not(windows))]
+    let name = std::fs::read_to_string("/etc/hostname").ok();
+    name.map(|h| h.trim().to_owned()).filter(|h| !h.is_empty() && h != "localhost").unwrap_or_else(|| "Ordinateur".into())
+}
+
+/// Fenêtre principale, à laquelle Windows rattache les contrôles média (SMTC).
+#[cfg(windows)]
+fn main_hwnd(app: &tauri::App) -> Option<*mut std::ffi::c_void> {
+    app.get_webview_window("main")?.hwnd().ok().map(|h| h.0 as *mut std::ffi::c_void)
+}
+
+#[cfg(target_os = "linux")]
+fn main_hwnd(_: &tauri::App) -> Option<*mut std::ffi::c_void> {
+    None
 }
 
 /// Synchronise la bibliothèque avec le compte au lancement, quelques secondes après chaque changement fait ici, dès
