@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use unison_audio::source::{Link, Renew};
 use unison_audio::{Engine, Event as AudioEvent, FileSource, HttpSource, Opener, Sink};
 use unison_core::clock_sync::ClockSync;
 use unison_core::frecency::PlayContext;
@@ -226,7 +227,17 @@ impl Controller {
                 }
             }
             let s = h2.block_on(r2.resolve(&id)).map_err(|e| e.to_string())?;
-            let src = HttpSource::open(s.url, s.headers, s.content_length).map_err(|e| e.to_string())?;
+            // Adresse refusée en cours de route : on en redemande une, qui passera alors par yt-dlp.
+            let (r, h, id) = (r2.clone(), h2.clone(), id);
+            let renew: Renew = Arc::new(move || {
+                let s = h.block_on(async {
+                    r.invalidate(&id).await;
+                    r.resolve(&id).await.ok()
+                })?;
+                Some(Link { url: s.url, headers: s.headers, len: s.content_length })
+            });
+            let link = Link { url: s.url, headers: s.headers, len: s.content_length };
+            let src = HttpSource::open_renewable(link, Some(renew)).map_err(|e| e.to_string())?;
             Ok(Box::new(src) as _)
         });
         let (etx, erx) = mpsc::channel::<AudioEvent>();

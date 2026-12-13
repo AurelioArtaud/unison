@@ -4,6 +4,7 @@ pub mod innertube;
 pub mod lyrics;
 pub mod matcher;
 pub mod parser;
+mod direct;
 pub mod resolve;
 pub mod saavn;
 pub mod update;
