@@ -90,6 +90,8 @@ impl LocalMusic {
     }
 
     pub fn remove_folder(&self, path: &Path) {
+        // Les chemins sont gardés sans le préfixe `\\?\` de Windows (voir `add_folder`).
+        let path = dunce::simplified(path);
         self.change(|i| {
             i.folders.remove(path);
             i.excluded.retain(|x| !x.starts_with(path));
@@ -109,6 +111,7 @@ impl LocalMusic {
     }
 
     pub fn include(&self, path: &Path) {
+        let path = dunce::simplified(path);
         self.change(|i| {
             i.excluded.remove(path);
         });
