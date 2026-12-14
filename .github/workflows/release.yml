@@ -2,7 +2,8 @@ name: Release
 # Pushing a tag vX.Y.Z builds the signed Android APK and the desktop packages (AppImage, deb, rpm) and publishes them
 # together in one GitHub release, marked "Latest" (the phone's updater reads the latest release, the desktop's reads
 # the newest one that has an AppImage). The tag must match the version in both apps.
-# On a pull request that changes this file, everything is built but nothing is published.
+# On a pull request that changes this file, the desktop packages are built but nothing is published. The Android
+# signing job only runs on a tag push: its secrets aren't available to a pull_request from a fork.
 on:
   push:
     tags: ["v*"]
@@ -33,6 +34,7 @@ jobs:
 
   android:
     needs: version
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
