@@ -82,3 +82,18 @@ async fn yt_dlp_takes_over_when_youtube_refuses_or_the_address_failed() {
     assert!(missing(r.resolve("abcdefghijk").await.unwrap_err()));
     assert_eq!(seen.lock().unwrap().len(), asked);
 }
+
+/// Une erreur de lecture quelconque (coupure réseau, décodage...) ne doit pas bannir la voie directe : seule une
+/// adresse confirmée refusée (`invalidate`) le fait. `forget` ne fait qu'oublier l'adresse en mémoire.
+#[tokio::test]
+async fn a_generic_playback_error_does_not_distrust_the_direct_address() {
+    let (url, seen) = youtube().await;
+    let r = resolver(&url);
+    r.resolve("abcdefghijk").await.unwrap();
+    let asked = seen.lock().unwrap().len();
+
+    // Erreur générique : on oublie l'adresse en cache, mais on retente la voie directe au prochain essai.
+    r.forget("abcdefghijk").await;
+    r.resolve("abcdefghijk").await.unwrap();
+    assert_eq!(seen.lock().unwrap().len(), asked + 1, "la voie directe a bien été retentée, pas bannie");
+}

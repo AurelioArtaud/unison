@@ -92,9 +92,16 @@ impl Resolver {
         *self.browser.lock().unwrap() = name.filter(|n| !n.trim().is_empty());
     }
 
+    /// L'adresse directe s'est révélée refusée (ex. 403) : on ne la retentera plus pour ce titre.
     pub async fn invalidate(&self, video_id: &str) {
         self.cache.lock().await.remove(video_id);
         self.distrusted.lock().await.insert(video_id.to_string());
+    }
+
+    /// La lecture a échoué pour une raison quelconque (coupure réseau, décodage, etc.) : on redemandera une
+    /// adresse, mais sans se priver de la voie directe pour autant, elle n'y est pour rien.
+    pub async fn forget(&self, video_id: &str) {
+        self.cache.lock().await.remove(video_id);
     }
 
     pub async fn resolve(&self, video_id: &str) -> Result<ResolvedStream> {

@@ -872,7 +872,9 @@ impl Controller {
                     let this = self.clone();
                     let id = item.track.id.clone();
                     self.rt.spawn(async move {
-                        this.resolver.invalidate(&id).await;
+                        // Erreur de lecture générique (coupure, décodage...) : rien ne dit que l'adresse directe
+                        // était en cause, donc on ne la bannit pas pour ce titre.
+                        this.resolver.forget(&id).await;
                         let mut st = this.st.lock().unwrap();
                         if st.snap.anchor.item.as_ref().map(|i| &i.uid) == Some(&item.uid) {
                             this.start_track(&mut st, &item, pos);
