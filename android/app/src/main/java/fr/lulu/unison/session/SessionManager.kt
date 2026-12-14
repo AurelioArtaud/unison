@@ -114,7 +114,7 @@ class SessionManager(
 
     /** Pilote un autre appareil : sa file s'affiche à la place de la nôtre, et rien ne sort ici. */
     fun control(remote: RemoteSession) {
-        if (_guest.value != null || local.snapshot.value.shared || joinInfo.value != null) return
+        if (blocksControl(_guest.value != null, local.snapshot.value.shared, joinInfo.value != null)) return
         if (_active.value !is RemoteSession) heardHere = _listenHere.value
         _listenHere.value = false
         _active.value = remote
@@ -199,7 +199,22 @@ class SessionManager(
         return (1..len).map { alphabet[r.nextInt(alphabet.length)] }.joinToString("")
     }
 
-    private companion object {
-        const val TAG = "UnisonSession"
+    companion object {
+        private const val TAG = "UnisonSession"
+
+        /**
+         * Vrai si [control] refuserait de piloter en ce moment : invité d'une session, à plusieurs, ou invitation en
+         * cours. Partagé avec l'appelant (AppGraph) pour qu'il sache quand réessayer plutôt que de ne réagir qu'aux
+         * changements de l'appareil visé.
+         */
+        fun blocksControl(guest: Boolean, shared: Boolean, hasJoinInfo: Boolean) = guest || shared || hasJoinInfo
+
+        /**
+         * Vrai si la lecture locale de ce téléphone est vraiment la sienne : ni à plusieurs, ni en blind test, ni
+         * invité d'une session, ni simple relais d'un autre appareil (listenHere faux). Utilisé par le contrôle à
+         * distance (`Remote.Player.mine`) pour décider s'il peut montrer ou déplacer ce qui joue ici.
+         */
+        fun playsLocally(shared: Boolean, blindTest: Boolean, guest: Boolean, listenHere: Boolean) =
+            !shared && !blindTest && !guest && listenHere
     }
 }

@@ -93,8 +93,8 @@ class RemoteTest {
         anchor = PlayAnchor(QueueItem("uid-$id", track.copy(id = id), "me"), 1_000, 0, playing),
     )
 
-    /** Un faux lecteur : une file, et ce qu'on lui a demandé. */
-    private inner class Fake(start: Resume.Playing? = null) : Remote.Player {
+    /** Un faux lecteur : une file, et ce qu'on lui a demandé. [isMine] simule un invité quand faux. */
+    private inner class Fake(start: Resume.Playing? = null, private val isMine: Boolean = true) : Remote.Player {
         @Volatile var queue: SessionSnapshot = start?.let { queue(it.track.id, it.playing) } ?: SessionSnapshot()
         val done = CopyOnWriteArrayList<Remote.Action>()
         fun current() = queue.anchor.item?.let { it.track.id to queue.anchor.playing }
@@ -109,6 +109,7 @@ class RemoteTest {
             if (cmd is Cmd.PlayTracks) queue = queue(cmd.tracks.first().id, true)
         }
         override fun take(snapshot: SessionSnapshot) { queue = snapshot }
+        override fun mine() = isMine
     }
 
     @Test fun theQueueIsOnlySentAgainWhenItChanges() {
@@ -119,6 +120,27 @@ class RemoteTest {
         assertFalse(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 60_000))
         assertTrue(Remote.snapshotDue(playing to 0L, queue("b", true), 1_000))
         assertTrue(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 120_000))
+    }
+
+    /** [Remote.Player.mine] renvoie faux pour un invité : le choix ne doit alors rien changer. */
+    @Test fun aGuestCannotChooseADevice() {
+        val account = Account(File(tmp.root, "account.json"), OkHttpClient(), "http://localhost", "key")
+        val remote = Remote(account, OkHttpClient(), "phone", "phone", "http://localhost", "key")
+        val player = Fake(Resume.Playing(track, 1_000, true), isMine = false)
+        remote.choose("pc", player)
+        assertEquals(null, remote.target.value)
+        assertEquals("a" to true, player.current())
+    }
+
+    /** Un fichier qui n'existe que sur ce téléphone ne peut pas suivre sur un autre appareil : il doit se mettre en
+     * pause au lieu de continuer à jouer tout seul pendant qu'on pilote la file (vide) de l'autre appareil. */
+    @Test fun aLocalOnlyTrackIsPausedWhenSwitchingDevice() {
+        val account = Account(File(tmp.root, "account.json"), OkHttpClient(), "http://localhost", "key")
+        val remote = Remote(account, OkHttpClient(), "phone", "phone", "http://localhost", "key")
+        val player = Fake(Resume.Playing(track.copy(id = "local:a"), 1_000, true))
+        remote.choose("pc", player)
+        assertEquals("pc", remote.target.value)
+        assertEquals("local:a" to false, player.current())
     }
 
     @Test fun playbackMovesToTheChosenDeviceAndBack() = runBlocking {

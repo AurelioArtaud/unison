@@ -465,6 +465,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Celui qu'on pilote, ou null si la musique se joue ici. */
     val remoteTarget: StateFlow<String?> get() = graph.remote.target
 
+    /** Faux pendant qu'on est invité d'une session, à plusieurs, ou qu'une invitation est en cours : choisir un
+     * appareil ne ferait alors rien (voir [fr.lulu.unison.session.SessionManager.control]). */
+    val canPickDevice: StateFlow<Boolean> =
+        combine(sessions.guest, sessions.joinInfo, sessions.local.snapshot.map { it.shared }.distinctUntilChanged()) { guest, joinInfo, shared ->
+            !fr.lulu.unison.session.SessionManager.blocksControl(guest != null, shared, joinInfo != null)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     /** Choisit où la musique se joue : null pour ce téléphone. */
     fun playOn(device: String?) = graph.remote.choose(device, graph.remotePlayer)
 

@@ -55,10 +55,12 @@ fun DeviceSheet(vm: AppViewModel, onDismiss: () -> Unit) {
 fun DevicePill(vm: AppViewModel, modifier: Modifier = Modifier) {
     val devices by vm.remoteDevices.collectAsStateWithLifecycle()
     val target by vm.remoteTarget.collectAsStateWithLifecycle()
+    val canPick by vm.canPickDevice.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
     if (choosing) DeviceSheet(vm, onDismiss = { choosing = false })
     val pickable = devices.filter { it.pickable }
-    if (pickable.isEmpty()) return
+    // Invité d'une session, à plusieurs, ou invitation en cours : choisir un appareil ne ferait rien.
+    if (pickable.isEmpty() || !canPick) return
     val chosen = pickable.firstOrNull { it.id == target }
     val playing = pickable.firstOrNull { it.playing }
     GlassPanel(modifier.fillMaxWidth().pressable(scale = 0.99f) { choosing = true }, padding = PaddingValues(14.dp)) {

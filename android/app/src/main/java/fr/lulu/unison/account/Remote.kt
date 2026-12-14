@@ -142,6 +142,9 @@ class Remote(
         fun apply(cmd: Cmd)
         /** Continue ici la lecture d'un autre appareil. */
         fun take(snapshot: SessionSnapshot)
+        /** Faux si on ne pilote pas vraiment la lecture ici (invité d'une session, à plusieurs, ou blind test) :
+         * on ne peut alors ni afficher ni choisir un autre appareil. */
+        fun mine(): Boolean
     }
 
     private val _devices = MutableStateFlow<List<Device>>(emptyList())
@@ -165,6 +168,9 @@ class Remote(
 
     /** Choisit où la musique se joue : null pour ici. La lecture en cours suit. */
     fun choose(to: String?, player: Player) {
+        // Un invité d'une session à plusieurs ne pilote pas vraiment la lecture : le choix ne mènerait à rien,
+        // mais figerait l'interface sur un appareil qui ne joue en fait jamais (SessionManager.control() refuse).
+        if (!player.mine()) return
         val current = _target.value
         if (current == to) return
         // La lecture qui est en cours en ce moment, ici ou sur l'appareil piloté.
@@ -172,7 +178,9 @@ class Remote(
             s.copy(anchor = s.anchor.copy(positionMs = s.anchor.positionAt(now())))
         }
         val moving = playing?.takeIf(::movable)
-        if (moving != null) if (current == null) player.apply(Cmd.Pause) else sendCmd(current, Cmd.Pause)
+        // Un fichier qui n'est que sur ce téléphone ne peut pas suivre sur l'autre appareil (moving == null) : on le
+        // met quand même en pause, sinon il continue de jouer tout seul pendant qu'on pilote une file vide ailleurs.
+        if (playing != null) if (current == null) player.apply(Cmd.Pause) else sendCmd(current, Cmd.Pause)
         if (to == null) {
             release()
             moving?.let(player::take)

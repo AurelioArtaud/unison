@@ -147,10 +147,14 @@ class AppGraph(private val app: Application) {
      * montre pas : la musique n'est pas seulement la sienne.
      */
     val remotePlayer: Remote.Player = object : Remote.Player {
-        private fun mine() = sessions.local.snapshot.value.let { !it.shared && it.blind == null } && sessions.guest.value == null
+        // Invité d'une session, à plusieurs, en blind test, ou en train de ne faire que relayer un autre appareil
+        // (listenHere faux) : ce téléphone ne pilote pas vraiment sa lecture locale, rien de tout ça ne lui appartient.
+        override fun mine() = sessions.local.snapshot.value.let { s ->
+            SessionManager.playsLocally(s.shared, s.blind != null, sessions.guest.value != null, sessions.listenHere.value)
+        }
 
         override fun playing(): Resume.Playing? {
-            if (!mine() || !sessions.listenHere.value) return null
+            if (!mine()) return null
             val s = sessions.local.snapshot.value
             val item = s.anchor.item ?: return null
             return Resume.Playing(item.track, s.anchor.positionAt(System.currentTimeMillis()).coerceAtLeast(0), s.anchor.playing)
@@ -211,6 +215,9 @@ class AppGraph(private val app: Application) {
     val importer = Importer(app, library, catalog, scope, followArtists = subscriptions::importArtists)
     private val autoQueue = AutoQueue(sessions, catalog, scope, subscriptions) { settings.value.preferMyArtists }
 
+    /** L'appareil visé pendant qu'on pilote, et si quelque chose empêcherait [SessionManager.control] d'agir. */
+    private data class Gate(val target: String?, val blocked: Boolean)
+
     fun start() {
         // Fond par défaut de l'écran, calculé ici plutôt que pendant la première image.
         scope.launch(Dispatchers.Default) { KawarpBlur.placeholderBitmap }
@@ -230,12 +237,22 @@ class AppGraph(private val app: Application) {
         val remoteActive = combine(foreground, sessions.local.snapshot.map { it.anchor.playing }) { shown, playing -> shown || playing }
             .stateIn(scope, SharingStarted.Eagerly, false)
         scope.launch(Dispatchers.Default) { remote.run(remotePlayer, remoteActive) }
-        // Pendant qu'on en pilote un, l'app entière montre sa file au lieu de la nôtre.
+        // Pendant qu'on en pilote un, l'app entière montre sa file au lieu de la nôtre. sessions.control() refuse
+        // silencieusement tant qu'on est invité d'une session, à plusieurs, ou qu'une invitation est en cours : on
+        // réagit donc aussi à ces changements, pas seulement à remote.target, pour reprendre la main dès qu'ils
+        // se dissipent (sinon le choix affiché resterait figé sans jamais vraiment s'appliquer).
         scope.launch {
-            remote.target.collect { target ->
-                if (target == null) sessions.stopControl()
-                else sessions.control(RemoteSession(sessions.local.me, remote.mirror) { cmd -> forward(target, cmd) })
-            }
+            combine(
+                remote.target,
+                sessions.guest,
+                sessions.joinInfo,
+                sessions.local.snapshot.map { it.shared }.distinctUntilChanged(),
+            ) { target, guest, joinInfo, shared -> Gate(target, SessionManager.blocksControl(guest != null, shared, joinInfo != null)) }
+                .distinctUntilChanged()
+                .collect { (target, _) ->
+                    if (target == null) sessions.stopControl()
+                    else sessions.control(RemoteSession(sessions.local.me, remote.mirror) { cmd -> forward(target, cmd) })
+                }
         }
         // Compte : on dit ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
         scope.launch {
