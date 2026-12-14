@@ -1,6 +1,8 @@
 use crate::innertube::{NetError, Result};
 use serde::Deserialize;
 use std::collections::HashMap;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
