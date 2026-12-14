@@ -115,12 +115,18 @@ async fn server() -> String {
     url
 }
 
-/// Un faux lecteur : une file, et ce qu'on lui a demandé.
-#[derive(Default)]
+/// Un faux lecteur : une file, et ce qu'on lui a demandé. `mine` simule un invité quand faux.
 struct Fake {
     queue: Mutex<SessionSnapshot>,
     done: Mutex<Vec<Action>>,
     mirror: Mutex<Option<SessionSnapshot>>,
+    mine: Mutex<bool>,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Fake { queue: Default::default(), done: Default::default(), mirror: Default::default(), mine: Mutex::new(true) }
+    }
 }
 
 impl Fake {
@@ -163,6 +169,9 @@ impl Player for Fake {
     fn mirror(&self, snapshot: Option<&SessionSnapshot>) {
         *self.mirror.lock().unwrap() = snapshot.cloned();
     }
+    fn mine(&self) -> bool {
+        *self.mine.lock().unwrap()
+    }
 }
 
 fn start(url: &str, device: &str) -> (Arc<Remote>, Arc<Fake>) {
@@ -200,6 +209,73 @@ async fn one_device_sees_and_pauses_the_other() {
     phone.send("pc", Action::Pause);
     until("le PC reçoit la pause", || pc_player.done.lock().unwrap().contains(&Action::Pause)).await;
     until("le téléphone voit la pause", || phone.devices().iter().any(|d| d.id == "pc" && !d.playing)).await;
+}
+
+fn fake_remote(device: &str) -> Arc<Remote> {
+    let path = std::env::temp_dir().join(format!("unison-remote-{device}-{}-{}.json", std::process::id(), rand_suffix()));
+    let session = json!({ "userId": "user-1", "email": "a@b.c", "accessToken": "t", "refreshToken": "r", "expiresAt": 4_000_000_000_000u64 });
+    std::fs::write(&path, session.to_string()).unwrap();
+    let account = Arc::new(Account::with_server(path, "http://localhost:0", "key"));
+    Arc::new(Remote::with_server(account, device, device, "http://localhost:0", "key"))
+}
+
+fn rand_suffix() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+}
+
+/// `Player::mine` renvoie faux pour un invité d'une session à plusieurs : le choix ne doit alors rien changer.
+#[test]
+fn a_guest_cannot_choose_a_device() {
+    let remote = fake_remote("pc");
+    let player = Fake::default();
+    *player.queue.lock().unwrap() = queue("a", true);
+    *player.mine.lock().unwrap() = false;
+
+    remote.choose(Some("phone"), &player);
+
+    assert_eq!(remote.target(), None);
+    assert_eq!(player.current(), Some(("a".into(), true)));
+}
+
+/// Un fichier qui n'existe que sur ce disque ne peut pas suivre sur un autre appareil : il doit se mettre en pause
+/// au lieu de continuer à jouer tout seul pendant qu'on pilote la file (vide) de l'autre appareil.
+#[test]
+fn a_local_only_track_is_paused_when_switching_device() {
+    let remote = fake_remote("pc");
+    let player = Fake::default();
+    *player.queue.lock().unwrap() = queue("local:a", true);
+
+    remote.choose(Some("phone"), &player);
+
+    assert_eq!(remote.target(), Some("phone".into()));
+    assert_eq!(player.current(), Some(("local:a".into(), false)));
+}
+
+/// Deux `choose()` presque simultanés vers le même appareil ne doivent switcher qu'une fois : sinon `since` et
+/// `mirror` deviennent incohérents, et l'appareil piloté reçoit deux fois la même transition.
+#[test]
+fn choosing_the_same_device_twice_at_once_only_switches_once() {
+    let remote = fake_remote("pc");
+    let player = Arc::new(Fake::default());
+    *player.queue.lock().unwrap() = queue("a", true);
+    let watch = remote.watch();
+
+    let barrier = Arc::new(std::sync::Barrier::new(8));
+    let threads: Vec<_> = (0..8)
+        .map(|_| {
+            let (r, p, b) = (remote.clone(), player.clone(), barrier.clone());
+            std::thread::spawn(move || {
+                b.wait();
+                r.choose(Some("phone"), p.as_ref());
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+
+    assert_eq!(remote.target(), Some("phone".into()));
+    assert_eq!(*watch.borrow(), 1, "une seule des 8 tentatives doit vraiment avoir basculé");
 }
 
 #[tokio::test(flavor = "multi_thread")]

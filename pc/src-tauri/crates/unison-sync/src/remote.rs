@@ -211,9 +211,9 @@ pub fn snapshot_due(last: Option<&(SessionSnapshot, i64)>, now: &SessionSnapshot
 
 /// La file telle qu'on l'envoie : raccourcie, et sans les fichiers qui ne sont que sur ce disque.
 fn trimmed(mut s: SessionSnapshot) -> SessionSnapshot {
-    s.queue.retain(|i| !i.track.id.starts_with("local:"));
+    s.queue.retain(|i| !unison_library::local::is_local(&i.track.id));
     s.queue.truncate(QUEUE_SENT);
-    s.history.retain(|i| !i.track.id.starts_with("local:"));
+    s.history.retain(|i| !unison_library::local::is_local(&i.track.id));
     let old = s.history.len().saturating_sub(HISTORY_SENT);
     s.history.drain(..old);
     s.queue_order.truncate(QUEUE_SENT);
@@ -222,7 +222,7 @@ fn trimmed(mut s: SessionSnapshot) -> SessionSnapshot {
 
 /// La lecture en cours dans `s`, si elle peut passer sur un autre appareil.
 fn movable(s: &SessionSnapshot) -> bool {
-    s.anchor.playing && s.anchor.item.as_ref().is_some_and(|i| !i.track.id.starts_with("local:"))
+    s.anchor.playing && s.anchor.item.as_ref().is_some_and(|i| !unison_library::local::is_local(&i.track.id))
 }
 
 /// Le lecteur de cet appareil, vu par le contrôle à distance.
@@ -237,6 +237,9 @@ pub trait Player: Send + Sync + 'static {
     fn take(&self, snapshot: SessionSnapshot);
     /// Ce que l'interface doit montrer de l'appareil piloté ; `None` quand on revient à sa propre lecture.
     fn mirror(&self, snapshot: Option<&SessionSnapshot>);
+    /// Faux si on ne pilote pas vraiment la lecture ici (session à plusieurs ou blind test) : on ne peut alors ni
+    /// afficher ni choisir un autre appareil.
+    fn mine(&self) -> bool;
 }
 
 /// L'appareil qu'on pilote, et la dernière file reçue de lui.
@@ -312,13 +315,28 @@ impl Remote {
 
     /// Choisit où la musique se joue : `None` pour ici. La lecture en cours suit.
     pub fn choose(&self, to: Option<&str>, player: &dyn Player) {
-        let (current, mirror) = {
-            let c = self.control.lock().unwrap();
-            (c.target.clone(), c.mirror.clone())
-        };
-        if current.as_deref() == to {
+        // Pendant une session à plusieurs ou un blind test, on ne pilote pas vraiment la lecture d'ici : le choix ne
+        // mènerait à rien de réel, mais figerait l'interface sur un appareil qui ne joue en fait jamais.
+        if !player.mine() {
             return;
         }
+        // Lit l'état actuel, décide, et écrit sous un seul verrou tenu tout du long : sans ça, deux `choose()`
+        // presque simultanés peuvent tous les deux lire le même `current`, passer la vérification, et s'écraser
+        // l'un l'autre (`since`/`mirror` incohérents).
+        let (current, mirror, was_target) = {
+            let mut c = self.control.lock().unwrap();
+            let current = c.target.clone();
+            if current.as_deref() == to {
+                return;
+            }
+            let mirror = c.mirror.clone();
+            let was_target = current.clone();
+            *c = match to {
+                Some(id) => Control { target: Some(id.into()), since: system_now(), ..Default::default() },
+                None => Control::default(),
+            };
+            (current, mirror, was_target)
+        };
         // La lecture qui est en cours en ce moment, ici ou sur l'appareil piloté.
         let playing = match &current {
             None => player.snapshot(),
@@ -326,26 +344,32 @@ impl Remote {
                 s.anchor.position_ms = s.anchor.position_at(system_now());
                 s
             }),
+        };
+        // Un fichier qui n'existe que sur ce disque ne peut pas suivre sur l'autre appareil (moving == None) : on le
+        // met quand même en pause, sinon il continue de jouer tout seul pendant qu'on pilote une file (vide)
+        // ailleurs.
+        if playing.is_some() {
+            match &current {
+                None => player.apply(Cmd::Pause),
+                Some(old) => self.send_cmd(old, Cmd::Pause),
+            }
         }
-        .filter(movable);
-        match &current {
-            None if playing.is_some() => player.apply(Cmd::Pause),
-            Some(old) if playing.is_some() => self.send_cmd(old, Cmd::Pause),
-            _ => {}
-        }
+        let moving = playing.filter(movable);
         match to {
             Some(id) => {
-                *self.control.lock().unwrap() = Control { target: Some(id.into()), since: system_now(), ..Default::default() };
                 player.mirror(Some(&SessionSnapshot::default()));
-                if let Some(s) = playing {
+                if let Some(s) = moving {
                     let _ = self.outbox.send(Message::Transfer { from: self.device.clone(), to: id.into(), snapshot: Box::new(trimmed(s)) });
                 }
                 let _ = self.outbox.send(Message::Watch { from: self.device.clone(), to: id.into() });
                 self.shown.send_modify(|n| *n += 1);
             }
             None => {
-                self.release(player);
-                if let Some(s) = playing {
+                if was_target.is_some() {
+                    player.mirror(None);
+                    self.shown.send_modify(|n| *n += 1);
+                }
+                if let Some(s) = moving {
                     player.take(s);
                 }
             }

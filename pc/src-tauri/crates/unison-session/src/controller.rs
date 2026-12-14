@@ -184,7 +184,7 @@ impl Controller {
             let http = |info: unison_net::addon::StreamInfo| HttpSource::open(info.url.to_string(), info.headers, None);
             let mut id = id.to_string();
             // Fichier de l'ordinateur : lu là où il est.
-            let local = id.starts_with("local:");
+            let local = unison_library::local::is_local(&id);
             if local {
                 if let Some(path) = local2.get().and_then(|find| find(&id)) {
                     return std::fs::File::open(path).map(|f| Box::new(FileSource(f)) as _).map_err(|e| e.to_string());

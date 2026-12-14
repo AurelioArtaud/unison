@@ -95,7 +95,7 @@ pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
 pub fn play_tracks(s: State<'_, AppState>, tracks: Vec<Track>, index: i32, shuffle: bool, ctx: Option<PlayContext>) {
     if let Some(device) = s.remote.target() {
         // Un fichier de ce disque ne peut se jouer qu'ici : on revient sur ce PC.
-        let local = tracks.get(index.max(0) as usize).is_some_and(|t| t.id.starts_with("local:"));
+        let local = tracks.get(index.max(0) as usize).is_some_and(|t| unison_library::local::is_local(&t.id));
         if !local {
             return s.remote.send_cmd(&device, Cmd::PlayAll { tracks, index, shuffle });
         }
@@ -208,7 +208,7 @@ pub async fn resume_offer(s: State<'_, AppState>) -> R<Option<unison_sync::resum
 #[tauri::command]
 pub fn resume_play(s: State<'_, AppState>, device: String, track: Track, position_ms: i64) {
     // A file on the other device's disk cannot be played here.
-    if track.id.starts_with("local:") {
+    if unison_library::local::is_local(&track.id) {
         return;
     }
     // S'il est joignable en direct, il se met en pause immédiatement.

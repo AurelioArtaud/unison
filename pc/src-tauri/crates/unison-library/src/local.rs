@@ -13,6 +13,13 @@ use std::time::UNIX_EPOCH;
 use unison_core::model::Track;
 
 pub const PREFIX: &str = "local:";
+
+/// Vrai si `id` ne désigne qu'un fichier de ce disque : il ne peut ni suivre sur un autre appareil, ni être
+/// envoyé à un ami en session à plusieurs. Un seul endroit pour cette règle, pour éviter qu'elle se décale
+/// entre les quelques endroits qui en ont besoin.
+pub fn is_local(id: &str) -> bool {
+    id.starts_with(PREFIX)
+}
 const EXTENSIONS: [&str; 5] = ["mp3", "m4a", "flac", "ogg", "wav"];
 const HEAD_BYTES: u64 = 64 * 1024;
 const MAX_DEPTH: usize = 16;

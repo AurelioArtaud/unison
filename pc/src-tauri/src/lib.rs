@@ -352,6 +352,10 @@ impl unison_sync::remote::Player for RemotePlayer {
         let _ = self.app.emit("unison", UiEvent::State { snapshot: snap });
         let _ = self.app.emit("unison", position);
     }
+
+    fn mine(&self) -> bool {
+        !self.private()
+    }
 }
 
 /// Dit au compte ce qu'on écoute ici, pour pouvoir le reprendre sur un autre appareil.
