@@ -2,14 +2,15 @@
 //! Android (`ProtocolFixturesTest.kt`) : les deux apps ne peuvent plus s'écarter sans qu'un test casse.
 use serde_json::Value;
 use std::collections::BTreeMap;
-use unison_core::model::Track;
+use unison_core::model::{PlayAnchor, QueueItem, RepeatMode, SessionSnapshot, Track};
+use unison_core::protocol::Cmd;
 use unison_sync::remote::{Action, Message};
 
 const FIXTURES: &str = include_str!("../../../../../protocol/fixtures/remote.json");
 
 fn expected() -> BTreeMap<&'static str, Message> {
     let command = |action| Message::Command { from: "pc".into(), to: "phone".into(), action };
-    let state = |track: Option<Track>, position_ms, playing| Message::State { from: "pc".into(), name: "Bureau".into(), track, position_ms, playing };
+    let state = |track: Option<Track>, position_ms, playing| Message::State { from: "pc".into(), name: "Bureau".into(), track, position_ms, playing, v: 2 };
     let track = Track {
         id: "a".into(),
         title: "Titre".into(),
@@ -19,7 +20,17 @@ fn expected() -> BTreeMap<&'static str, Message> {
         duration_ms: 200_000,
         explicit: false,
     };
+    let item = QueueItem { uid: "u".into(), track: track.clone(), added_by: "me".into() };
+    let snapshot = SessionSnapshot {
+        queue: vec![item.clone()],
+        anchor: PlayAnchor { item: Some(item), position_ms: 5_000, host_time_ms: 0, playing: true },
+        repeat: RepeatMode::All,
+        ..Default::default()
+    };
     BTreeMap::from([
+        ("watch", Message::Watch { from: "pc".into(), to: "phone".into() }),
+        ("cmd", Message::Cmd { from: "pc".into(), to: "phone".into(), cmd: Cmd::PlayAll { tracks: vec![track.clone()], index: 0, shuffle: false } }),
+        ("transfer", Message::Transfer { from: "pc".into(), to: "phone".into(), snapshot: Box::new(snapshot) }),
         ("hello", Message::Hello { from: "pc".into() }),
         ("stateIdle", state(None, 0, false)),
         ("statePlaying", state(Some(track), 10_000, true)),

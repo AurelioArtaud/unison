@@ -112,6 +112,15 @@ class HostSession(
         }
     }
 
+    /** Continue ici la lecture d'un autre appareil : sa file remplace la nôtre, à la position donnée par l'ancre. */
+    fun take(from: SessionSnapshot) = mutate {
+        if (it.shared || it.blind != null) it else it.copy(
+            queue = from.queue, history = from.history, anchor = from.anchor.copy(hostTimeMs = hostNow()),
+            repeat = from.repeat, shuffle = from.shuffle, autoplay = from.autoplay, queueOrder = from.queueOrder,
+            version = it.version + 1,
+        )
+    }
+
     /** Le lecteur de ce téléphone a terminé le titre [uid]. */
     fun trackEnded(uid: String) = mutate { logic.ended(it, uid) }
 
@@ -205,6 +214,19 @@ class HostSession(
     private companion object {
         const val OVERDUE_WITH_PLAYER_MS = 4_000L
     }
+}
+
+/** On pilote un autre appareil du compte : sa file s'affiche ici, et nos demandes lui sont envoyées. */
+class RemoteSession(
+    override val me: Member,
+    override val snapshot: StateFlow<SessionSnapshot>,
+    private val forward: (Cmd) -> Unit,
+) : SessionHandle {
+    override val isHost = false
+    override val joinInfo: StateFlow<JoinInfo?> = MutableStateFlow(null)
+    override val status: StateFlow<LinkStatus> = MutableStateFlow(LinkStatus.Connected)
+    override fun hostNow() = System.currentTimeMillis()
+    override fun send(cmd: Cmd) = forward(cmd)
 }
 
 /** Invité : reflète l'état de l'hôte et lui envoie ses demandes. */

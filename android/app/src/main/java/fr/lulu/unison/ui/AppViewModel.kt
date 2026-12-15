@@ -449,51 +449,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             graph.remote.devices.map { list -> list.map { it.id }.toSet() }.distinctUntilChanged(),
         ) { shown, playing, _ -> shown && !playing }
             .mapLatest { wanted -> if (wanted) graph.librarySync.remotePlayback() else null }
-        kotlinx.coroutines.flow.combine(remote, sessions.snapshot, dismissedResume) { offer, s, dismissed ->
+        kotlinx.coroutines.flow.combine(remote, sessions.snapshot, dismissedResume, graph.remote.devices) { offer, s, dismissed, open ->
             val here = s.anchor
             offer?.takeIf {
-                !here.playing && !s.shared && it.track.id != dismissed &&
+                // Un appareil ouvert en ce moment se choisit dans le lecteur : la proposition ne sert que pour un appareil fermé.
+                !here.playing && !s.shared && it.track.id != dismissed && open.none { d -> d.pickable && d.id == it.device } &&
                     // Déjà au même endroit du même titre : rien à proposer.
                     !(here.item?.track?.id == it.track.id && kotlin.math.abs(here.positionMs - it.positionMs) < fr.lulu.unison.account.Resume.JUMP_MS)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     }
 
-    /** Les appareils qu'on peut piloter, et celui qu'on pilote ([current]). */
-    data class RemoteChoice(val all: List<fr.lulu.unison.account.Remote.Device>, val current: fr.lulu.unison.account.Remote.Device)
+    /** Les autres appareils du compte ouverts en ce moment. */
+    val remoteDevices: StateFlow<List<fr.lulu.unison.account.Remote.Device>> get() = graph.remote.devices
+    /** Celui qu'on pilote, ou null si la musique se joue ici. */
+    val remoteTarget: StateFlow<String?> get() = graph.remote.target
 
-    private val pickedRemote = MutableStateFlow<String?>(null)
-    /** Appareil masqué avec ✕ → le titre qu'il jouait : il revient dès qu'il joue autre chose. */
-    private val closedRemotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Faux pendant qu'on est invité d'une session, à plusieurs, ou qu'une invitation est en cours : choisir un
+     * appareil ne ferait alors rien (voir [fr.lulu.unison.session.SessionManager.control]). */
+    val canPickDevice: StateFlow<Boolean> =
+        combine(sessions.guest, sessions.joinInfo, sessions.local.snapshot.map { it.shared }.distinctUntilChanged()) { guest, joinInfo, shared ->
+            !fr.lulu.unison.session.SessionManager.blocksControl(guest != null, shared, joinInfo != null)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    /** Les autres appareils qui jouent, ou, si rien ne joue ici, ceux qui ont un titre en pause. */
-    val remoteChoice: StateFlow<RemoteChoice?> by lazy {
-        kotlinx.coroutines.flow.combine(graph.remote.devices, sessions.snapshot, pickedRemote, closedRemotes) { devices, s, picked, closed ->
-            val all = if (s.shared) emptyList() else devices.filter { d ->
-                val t = d.track
-                t != null && (d.playing || !s.anchor.playing) && closed[d.id] != t.id
-            }
-            val current = all.firstOrNull { it.id == picked } ?: all.firstOrNull()
-            current?.let { RemoteChoice(all, it) }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
-    }
-
-    fun pickRemote(device: String) { pickedRemote.value = device }
-
-    fun closeRemote(device: fr.lulu.unison.account.Remote.Device) {
-        val track = device.track ?: return
-        closedRemotes.value = closedRemotes.value + (device.id to track.id)
-    }
-
-    fun remoteSend(device: String, action: fr.lulu.unison.account.Remote.Action) = graph.remote.send(device, action)
-
-    /** Fait venir ici ce que joue [device], et le met en pause là-bas. */
-    fun listenHere(device: fr.lulu.unison.account.Remote.Device) = viewModelScope.launch {
-        val track = device.track?.takeUnless { fr.lulu.unison.library.LocalTrackId.isLocal(it.id) } ?: return@launch
-        graph.remote.send(device.id, fr.lulu.unison.account.Remote.Action.Pause)
-        graph.sessions.local.playAt(track, device.positionMs)
-        graph.librarySync.publishPlayback(fr.lulu.unison.account.Resume.Playing(track, device.positionMs, true), fr.lulu.unison.account.Resume.deviceName)
-    }
+    /** Choisit où la musique se joue : null pour ce téléphone. */
+    fun playOn(device: String?) = graph.remote.choose(device, graph.remotePlayer)
 
     fun dismissResume(trackId: String) { dismissedResume.value = trackId }
 

@@ -2,6 +2,7 @@ use crate::resample::Resampler;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use std::collections::VecDeque;
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -160,13 +161,65 @@ enum Msg {
     OpenFailed { token: u64, message: String },
 }
 
+/// La source, telle que le décodeur la voit pendant l'ouverture : « sans déplacement ».
+///
+/// Sinon son lecteur MP4 parcourt tout le fichier avant de rendre la main, donc le télécharge en entier avant la
+/// première note. Une fois ouvert, on rend le déplacement, pour le curseur.
+struct Opening {
+    inner: Box<dyn MediaSource>,
+    seekable: Arc<AtomicBool>,
+}
+
+impl Read for Opening {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.inner.read(buf)
+    }
+}
+
+impl Seek for Opening {
+    fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(from)
+    }
+}
+
+impl MediaSource for Opening {
+    fn is_seekable(&self) -> bool {
+        self.seekable.load(Ordering::Relaxed) && self.inner.is_seekable()
+    }
+    fn byte_len(&self) -> Option<u64> {
+        self.inner.byte_len()
+    }
+}
+
+/// Vrai pour un MP4 dont l'index (`moov`) précède le son : lui seul se lit sans revenir en arrière.
+fn index_first(src: &mut dyn MediaSource) -> std::io::Result<bool> {
+    let mut head = Vec::new();
+    Read::take(&mut *src, 64 * 1024).read_to_end(&mut head)?;
+    src.seek(SeekFrom::Start(0))?;
+    let mut at = 0;
+    while let Some(atom) = head.get(at..at + 8) {
+        let size = u32::from_be_bytes([atom[0], atom[1], atom[2], atom[3]]) as usize;
+        match &atom[4..] {
+            b"moov" => return Ok(head.get(4..8) == Some(b"ftyp")),
+            b"mdat" | b"moof" => break,
+            _ if size < 8 => break,
+            _ => at += size,
+        }
+    }
+    Ok(false)
+}
+
 fn open_track(opener: &Opener, token: u64, id: &str) -> Result<Prepared, String> {
-    let src = opener(id)?;
+    let mut src = opener(id)?;
+    let streamed = src.is_seekable() && index_first(src.as_mut()).map_err(|e| format!("lecture impossible : {e}"))?;
+    let seekable = Arc::new(AtomicBool::new(!streamed));
+    let src = Box::new(Opening { inner: src, seekable: seekable.clone() });
     let mss = MediaSourceStream::new(src, Default::default());
     let probed = symphonia::default::get_probe()
         .format(&Hint::new(), mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
         .map_err(|e| format!("format non reconnu : {e}"))?;
     let reader = probed.format;
+    seekable.store(true, Ordering::Relaxed);
     let track = reader
         .tracks()
         .iter()

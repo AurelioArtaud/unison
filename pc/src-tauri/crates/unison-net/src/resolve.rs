@@ -1,6 +1,7 @@
+use crate::direct::Direct;
 use crate::innertube::{NetError, Result};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
@@ -43,7 +44,7 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn expiry_of(url: &str) -> i64 {
+pub(crate) fn expiry_of(url: &str) -> i64 {
     url.split(['?', '&'])
         .find_map(|p| p.strip_prefix("expire="))
         .and_then(|v| v.parse::<i64>().ok())
@@ -58,11 +59,29 @@ pub struct Resolver {
     browser: Arc<std::sync::Mutex<Option<String>>>,
     cache: Arc<Mutex<HashMap<String, ResolvedStream>>>,
     locks: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+    direct: Arc<Direct>,
+    /// Titres dont l'adresse n'a pas pu être lue : pour eux, on laisse faire yt-dlp. Une seconde demande directe
+    /// est refusée de la même façon.
+    distrusted: Arc<Mutex<HashSet<String>>>,
 }
 
 impl Resolver {
     pub fn new(bin: impl Into<String>) -> Self {
-        Self { bin: bin.into(), cookies: None, browser: Default::default(), cache: Default::default(), locks: Default::default() }
+        Self {
+            bin: bin.into(),
+            cookies: None,
+            browser: Default::default(),
+            cache: Default::default(),
+            locks: Default::default(),
+            direct: Arc::new(Direct::new(None)),
+            distrusted: Default::default(),
+        }
+    }
+
+    /// Un autre serveur que YouTube pour la recherche directe (tests).
+    pub fn with_player_server(mut self, base: &str) -> Self {
+        self.direct = Arc::new(Direct::new(Some(base)));
+        self
     }
 
     pub fn with_cookies_file(mut self, path: Option<String>) -> Self {
@@ -75,7 +94,15 @@ impl Resolver {
         *self.browser.lock().unwrap() = name.filter(|n| !n.trim().is_empty());
     }
 
+    /// L'adresse directe s'est révélée refusée (ex. 403) : on ne la retentera plus pour ce titre.
     pub async fn invalidate(&self, video_id: &str) {
+        self.cache.lock().await.remove(video_id);
+        self.distrusted.lock().await.insert(video_id.to_string());
+    }
+
+    /// La lecture a échoué pour une raison quelconque (coupure réseau, décodage, etc.) : on redemandera une
+    /// adresse, mais sans se priver de la voie directe pour autant, elle n'y est pour rien.
+    pub async fn forget(&self, video_id: &str) {
         self.cache.lock().await.remove(video_id);
     }
 
@@ -88,7 +115,11 @@ impl Resolver {
         if let Some(s) = self.cached(video_id).await {
             return Ok(s);
         }
-        let s = match self.extract(video_id, None).await {
+        let direct = if self.distrusted.lock().await.contains(video_id) { None } else { self.direct.lookup(video_id).await };
+        let s = match match direct {
+            Some(s) => Ok(s),
+            None => self.extract(video_id, None).await,
+        } {
             Ok(s) => s,
             Err(e) => {
                 let browser = self.browser.lock().unwrap().clone();
