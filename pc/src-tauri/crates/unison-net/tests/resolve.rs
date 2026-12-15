@@ -97,3 +97,54 @@ async fn a_generic_playback_error_does_not_distrust_the_direct_address() {
     r.resolve("abcdefghijk").await.unwrap();
     assert_eq!(seen.lock().unwrap().len(), asked + 1, "la voie directe a bien été retentée, pas bannie");
 }
+
+/// Un faux yt-dlp : sans cookies il refuse un titre réservé aux adultes ; seul Firefox donne un compte qui peut le lire.
+#[cfg(unix)]
+fn fake_yt_dlp(dir: &std::path::Path, browsers: &[&str]) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("yt-dlp");
+    let ok = r#"{"url":"https://example.com/adult?expire=4000000000","format_id":"140","acodec":"mp4a.40.2","ext":"m4a","http_headers":{}}"#;
+    let cases: String = browsers
+        .iter()
+        .map(|b| format!("  *\"--cookies-from-browser {b}\"*) echo '{ok}'; exit 0;;\n"))
+        .collect();
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in\n{cases}  *\"--cookies-from-browser\"*) echo 'ERROR: could not find cookies database' >&2; exit 1;;\n  *) echo 'ERROR: [youtube] x: Sign in to confirm your age. Use --cookies-from-browser' >&2; exit 1;;\nesac\n"
+    );
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.to_string_lossy().into()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_age_gated_track_is_opened_with_the_first_browser_that_works() {
+    let (url, _) = youtube().await;
+    let dir = std::env::temp_dir().join(format!("unison-fake-ytdlp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let r = Resolver::new(fake_yt_dlp(&dir, &["firefox"])).with_player_server(&url);
+    let s = r.resolve("gated000000").await.unwrap();
+    assert_eq!(s.url, "https://example.com/adult?expire=4000000000");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn without_a_signed_in_browser_the_age_error_is_kept_for_the_caller() {
+    let (url, _) = youtube().await;
+    let dir = std::env::temp_dir().join(format!("unison-fake-ytdlp-none-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let r = Resolver::new(fake_yt_dlp(&dir, &[])).with_player_server(&url);
+    let e = r.resolve("gated000000").await.unwrap_err().to_string();
+    assert!(unison_net::resolve::is_age_gated(&e), "{e}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn age_errors_are_told_apart_from_the_others() {
+    use unison_net::resolve::is_age_gated;
+    assert!(is_age_gated("yt-dlp : ERROR: [youtube] x: Sign in to confirm your age. Use --cookies-from-browser"));
+    assert!(is_age_gated("ERROR: [youtube] x: Sorry, this content is age-restricted"));
+    assert!(!is_age_gated("yt-dlp : ERROR: [youtube] x: Video unavailable"));
+    assert!(!is_age_gated("yt-dlp introuvable (No such file or directory)"));
+}

@@ -226,7 +226,22 @@ impl Controller {
                     }
                 }
             }
-            let s = h2.block_on(r2.resolve(&id)).map_err(|e| e.to_string())?;
+            let s = match h2.block_on(r2.resolve(&id)) {
+                Ok(s) => s,
+                Err(e) => {
+                    let message = e.to_string();
+                    // Titre réservé aux adultes et aucun compte vérifié sur ce PC : la même chanson sur JioSaavn se joue
+                    // sans connexion, que la substitution soit activée ou non.
+                    if unison_net::resolve::is_age_gated(&message) {
+                        let track = meta2.lock().unwrap().get(&id).cloned();
+                        let info = track.and_then(|t| h2.block_on(async { tokio::time::timeout(SAAVN_BUDGET, saavn2.find(&t, prefs2.kbps())).await }).ok().flatten());
+                        if let Some(src) = info.and_then(|i| http(i).ok()) {
+                            return Ok(Box::new(src) as _);
+                        }
+                    }
+                    return Err(message);
+                }
+            };
             // Adresse refusée en cours de route : on en redemande une, qui passera alors par yt-dlp.
             let (r, h, id) = (r2.clone(), h2.clone(), id);
             let renew: Renew = Arc::new(move || {

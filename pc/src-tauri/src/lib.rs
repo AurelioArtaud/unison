@@ -87,6 +87,17 @@ pub fn run() {
                 let _ = mpris.set(m);
             }
             ctl.resolver.set_cookies_browser(Some(s.yt_cookies_browser.clone()));
+            // Sans yt-dlp sur l'ordinateur, il est téléchargé ici ; les titres demandés d'ici là attendent la fin.
+            if let Ok(guard) = ctl.resolver.installing().try_lock_owned() {
+                let (resolver, configured, dir) = (ctl.resolver.clone(), s.yt_dlp.clone(), data_dir.join("bin"));
+                tauri::async_runtime::spawn(async move {
+                    let _guard = guard;
+                    match unison_net::ytdlp::ensure(&configured, &dir).await {
+                        Ok(bin) => resolver.set_bin(bin),
+                        Err(e) => eprintln!("yt-dlp : {e}"),
+                    }
+                });
+            }
             ctl.set_volume(s.volume);
             ctl.set_bass(s.bass);
             ctl.set_saavn(s.prefer_saavn, s.data_saver);
