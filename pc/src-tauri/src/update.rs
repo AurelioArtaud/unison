@@ -78,9 +78,10 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
     let target = result?;
     #[cfg(windows)]
     {
-        // Mode passif (/P : une barre de progression, aucune question), puis l'installateur relance Unison (/R).
-        // Unison se ferme tout de suite pour que ses fichiers puissent être remplacés.
-        std::process::Command::new(&target).args(["/P", "/R"]).spawn().map_err(|e| format!("Installateur impossible à lancer : {e}"))?;
+        // Mode passif (/P : une barre de progression, aucune question), mise à jour de l'installation existante
+        // (/UPDATE), puis l'installateur relance Unison (/R). Unison se ferme tout de suite pour que ses fichiers
+        // puissent être remplacés.
+        std::process::Command::new(&target).args(["/P", "/R", "/UPDATE"]).spawn().map_err(|e| format!("Installateur impossible à lancer : {e}"))?;
         app.exit(0);
         Ok(())
     }
