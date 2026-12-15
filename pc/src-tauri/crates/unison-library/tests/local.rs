@@ -38,7 +38,7 @@ fn setup(name: &str) -> (Dir, PathBuf, LocalMusic) {
     wav(&music.join(".cache/cache.wav"), 3);
     std::fs::write(music.join("notes.txt"), "pas de la musique").unwrap();
     std::fs::write(music.join("cassé.mp3"), "pas un mp3").unwrap();
-    let music = music.canonicalize().unwrap();
+    let music = dunce::canonicalize(&music).unwrap();
     let lib = LocalMusic::open(root.join("local.json"), root.join("covers"));
     lib.add_folder(music.clone()).unwrap();
     lib.scan();

@@ -85,7 +85,7 @@ impl LocalMusic {
     }
 
     pub fn add_folder(&self, path: PathBuf) -> Result<(), String> {
-        let path = path.canonicalize().map_err(|_| "Dossier introuvable".to_string())?;
+        let path = dunce::canonicalize(&path).map_err(|_| "Dossier introuvable".to_string())?;
         if !path.is_dir() {
             return Err("Ce n'est pas un dossier".into());
         }
@@ -97,6 +97,8 @@ impl LocalMusic {
     }
 
     pub fn remove_folder(&self, path: &Path) {
+        // Les chemins sont gardés sans le préfixe `\\?\` de Windows (voir `add_folder`).
+        let path = dunce::simplified(path);
         self.change(|i| {
             i.folders.remove(path);
             i.excluded.retain(|x| !x.starts_with(path));
@@ -105,7 +107,7 @@ impl LocalMusic {
 
     /// Ignore un sous-dossier d'un dossier choisi.
     pub fn exclude(&self, path: PathBuf) -> Result<(), String> {
-        let path = path.canonicalize().map_err(|_| "Dossier introuvable".to_string())?;
+        let path = dunce::canonicalize(&path).map_err(|_| "Dossier introuvable".to_string())?;
         if !self.index.lock().unwrap().folders.iter().any(|f| path != *f && path.starts_with(f)) {
             return Err("Choisis un sous-dossier d'un dossier déjà ajouté".into());
         }
@@ -116,6 +118,7 @@ impl LocalMusic {
     }
 
     pub fn include(&self, path: &Path) {
+        let path = dunce::simplified(path);
         self.change(|i| {
             i.excluded.remove(path);
         });

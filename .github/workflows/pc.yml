@@ -28,3 +28,27 @@ jobs:
       - run: pnpm build
       - run: cargo test --workspace
         working-directory: pc/src-tauri
+
+  # Même chose sous Windows, et l'installateur en artefact pour l'essayer sans attendre une release.
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10, package_json_file: pc/package.json }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: pc/pnpm-lock.yaml }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: pc/src-tauri }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo test --workspace
+        working-directory: pc/src-tauri
+      - name: Installateur
+        run: pnpm tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with: { name: unison-windows, path: pc/src-tauri/target/release/bundle/nsis/*-setup.exe, if-no-files-found: error }

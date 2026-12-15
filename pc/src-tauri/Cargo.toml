@@ -48,5 +48,6 @@ opt-level = 3
 panic = "abort"
 strip = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+# Touches média et lecteur affiché par le système : MPRIS sous Linux, SMTC sous Windows.
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
 souvlaki = { version = "0.8", default-features = false, features = ["use_zbus"] }

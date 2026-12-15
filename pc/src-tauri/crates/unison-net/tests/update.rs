@@ -17,17 +17,21 @@ fn release(url: &str, digest: &str, flags: &str) -> String {
     format!(
         r#"{{"tag_name":"v0.2.0",{flags}"body":" Nouveautés ","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v0.2.0",
         "assets":[{{"name":"Unison_0.2.0_amd64.deb","browser_download_url":"x"}},
-        {{"name":"Unison_0.2.0_amd64.AppImage","size":12,"browser_download_url":"{url}","digest":"{digest}"}}]}}"#
+        {{"name":"Unison_0.2.0_amd64.AppImage","size":12,"browser_download_url":"{url}","digest":"{digest}"}},
+        {{"name":"Unison_0.2.0_x64-setup.exe","size":34,"browser_download_url":"{SETUP}","digest":"sha256:{HASH}"}}]}}"#
     )
 }
 
 const GOOD: &str = "https://github.com/LuckyTheCookie/unison/releases/download/v0.2.0/Unison_0.2.0_amd64.AppImage";
+const SETUP: &str = "https://github.com/LuckyTheCookie/unison/releases/download/v0.2.0/Unison_0.2.0_x64-setup.exe";
 
 #[test]
 fn reads_release_and_appimage() {
     let r = parse_release(&release(GOOD, &format!("sha256:{HASH}"), "")).unwrap();
     assert_eq!((r.version.as_str(), r.notes.as_str()), ("0.2.0", "Nouveautés"));
     assert_eq!(r.appimage, Some(Asset { url: GOOD.into(), sha256: HASH.into(), size: 12 }));
+    assert_eq!(r.windows, Some(Asset { url: SETUP.into(), sha256: HASH.into(), size: 34 }));
+    assert_eq!(r.installer(), if cfg!(windows) { r.windows.as_ref() } else { r.appimage.as_ref() });
 }
 
 #[test]
@@ -102,4 +106,14 @@ fn picks_the_newest_release_that_has_an_appimage() {
     assert!(r.appimage.is_some());
     assert!(parse_release(old).is_none());
     assert!(pick_release(&format!("[{android_only}]")).is_none());
+}
+
+#[test]
+fn skips_releases_without_a_package_for_this_system() {
+    // v0.3.0 n'a que l'AppImage : sous Windows on garde v0.2.0, qui a aussi l'installateur.
+    let linux_only = r#"{"tag_name":"v0.3.0","html_url":"https://github.com/LuckyTheCookie/unison/releases/tag/v0.3.0","assets":[
+        {"name":"Unison_0.3.0_amd64.AppImage","size":12,"browser_download_url":"https://github.com/LuckyTheCookie/unison/releases/download/v0.3.0/Unison_0.3.0_amd64.AppImage","digest":"sha256:0429218966f227cdf62c114e100ed905eaa89279a58f615de8b70e7550836fc7"}]}"#;
+    let both = release(GOOD, &format!("sha256:{HASH}"), "");
+    let r = pick_release(&format!("[{linux_only},{both}]")).unwrap();
+    assert_eq!(r.version, if cfg!(windows) { "0.2.0" } else { "0.3.0" });
 }

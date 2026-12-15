@@ -2,6 +2,8 @@ use crate::direct::Direct;
 use crate::innertube::{NetError, Result};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -155,6 +157,9 @@ impl Resolver {
         }
         cmd.arg(format!("https://music.youtube.com/watch?v={video_id}"));
         cmd.kill_on_drop(true);
+        // Sans ça, Windows ouvre une fenêtre de console à chaque titre (CREATE_NO_WINDOW).
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000);
         let out = tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output())
             .await
             .map_err(|_| NetError::Other("yt-dlp : délai dépassé".into()))?
