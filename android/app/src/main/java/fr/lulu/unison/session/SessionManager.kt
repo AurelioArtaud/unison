@@ -109,6 +109,9 @@ class SessionManager(
         local.localPlayback = value
     }
 
+    /** Vrai pendant qu'on pilote un autre appareil (voir [control]). */
+    val controlling: Boolean get() = _active.value is RemoteSession
+
     /** La valeur de [listenHere] d'avant qu'on pilote un autre appareil. */
     private var heardHere = true
 
@@ -213,8 +216,11 @@ class SessionManager(
          * Vrai si la lecture locale de ce téléphone est vraiment la sienne : ni à plusieurs, ni en blind test, ni
          * invité d'une session, ni simple relais d'un autre appareil (listenHere faux). Utilisé par le contrôle à
          * distance (`Remote.Player.mine`) pour décider s'il peut montrer ou déplacer ce qui joue ici.
+         *
+         * [controlling] : on pilote un autre appareil, ce qui coupe listenHere ([control]) sans que la file d'ici cesse
+         * d'être la nôtre ; sans ça, on ne pourrait plus revenir ici ni passer à un autre appareil.
          */
-        fun playsLocally(shared: Boolean, blindTest: Boolean, guest: Boolean, listenHere: Boolean) =
-            !shared && !blindTest && !guest && listenHere
+        fun playsLocally(shared: Boolean, blindTest: Boolean, guest: Boolean, listenHere: Boolean, controlling: Boolean = false) =
+            !shared && !blindTest && !guest && (listenHere || controlling)
     }
 }

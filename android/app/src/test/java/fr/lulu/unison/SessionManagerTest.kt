@@ -21,6 +21,9 @@ class SessionManagerTest {
     @Test fun aDeviceMirroringAnotherDoesNotPlayLocally() {
         assertTrue(SessionManager.playsLocally(shared = false, blindTest = false, guest = false, listenHere = true))
         assertFalse(SessionManager.playsLocally(shared = false, blindTest = false, guest = false, listenHere = false))
+        // Mais un appareil qui en pilote un autre garde sa propre file : il doit pouvoir revenir ici ou en changer.
+        assertTrue(SessionManager.playsLocally(shared = false, blindTest = false, guest = false, listenHere = false, controlling = true))
+        assertFalse(SessionManager.playsLocally(shared = true, blindTest = false, guest = false, listenHere = false, controlling = true))
         assertFalse(SessionManager.playsLocally(shared = true, blindTest = false, guest = false, listenHere = true))
         assertFalse(SessionManager.playsLocally(shared = false, blindTest = true, guest = false, listenHere = true))
         assertFalse(SessionManager.playsLocally(shared = false, blindTest = false, guest = true, listenHere = true))

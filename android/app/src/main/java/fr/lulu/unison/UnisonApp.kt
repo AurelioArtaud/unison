@@ -150,7 +150,7 @@ class AppGraph(private val app: Application) {
         // Invité d'une session, à plusieurs, en blind test, ou en train de ne faire que relayer un autre appareil
         // (listenHere faux) : ce téléphone ne pilote pas vraiment sa lecture locale, rien de tout ça ne lui appartient.
         override fun mine() = sessions.local.snapshot.value.let { s ->
-            SessionManager.playsLocally(s.shared, s.blind != null, sessions.guest.value != null, sessions.listenHere.value)
+            SessionManager.playsLocally(s.shared, s.blind != null, sessions.guest.value != null, sessions.listenHere.value, sessions.controlling)
         }
 
         override fun playing(): Resume.Playing? {
