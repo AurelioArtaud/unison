@@ -69,7 +69,7 @@ pub struct Offer {
 pub fn offer(r: Remote, me: &str, at: i64) -> Option<Offer> {
     let age = (at - r.changed_at).max(0);
     // A file on the other device's disk ("local:…") cannot be played here.
-    if r.device == me || r.track.id.is_empty() || r.track.id.starts_with("local:") || age > OFFER_FOR_MS {
+    if r.device == me || r.track.id.is_empty() || unison_library::local::is_local(&r.track.id) || age > OFFER_FOR_MS {
         return None;
     }
     let live = r.playing && age <= LIVE_MS;

@@ -33,10 +33,10 @@ export interface SyncReport { plays: number; favorites: number; playlists: numbe
 export const syncNow = () => invoke<SyncReport>("sync_now");
 export const syncOtherAccount = () => invoke<boolean>("sync_other_account");
 export const syncAdopt = (keepHere: boolean) => invoke<SyncReport>("sync_adopt", { keepHere });
-export interface RemoteDevice { id: string; name: string; track: Track | null; positionMs: number; playing: boolean }
-export type RemoteAction = { action: "play" | "pause" | "next" | "previous" } | { action: "seek"; positionMs: number };
-export const remoteDevices = () => invoke<RemoteDevice[]>("remote_devices");
-export const remoteSend = (to: string, action: RemoteAction) => invoke<void>("remote_send", { to, action });
+export interface RemoteDevice { id: string; name: string; track: Track | null; positionMs: number; playing: boolean; pickable: boolean }
+export interface RemoteStatus { target: string | null; devices: RemoteDevice[] }
+export const remoteStatus = () => invoke<RemoteStatus>("remote_status");
+export const remoteChoose = (device: string | null) => invoke<void>("remote_choose", { device });
 export interface ResumeOffer { device: string; track: Track; positionMs: number; deviceName: string; live: boolean; changedAt: number }
 export const resumeOffer = () => invoke<ResumeOffer | null>("resume_offer");
 export const resumePlay = (o: { device: string; track: Track; positionMs: number }) => invoke<void>("resume_play", { device: o.device, track: o.track, positionMs: o.positionMs });

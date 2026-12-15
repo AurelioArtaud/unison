@@ -4,6 +4,10 @@ import fr.lulu.unison.account.Account
 import fr.lulu.unison.account.Remote
 import fr.lulu.unison.account.Resume
 import fr.lulu.unison.model.Track
+import fr.lulu.unison.session.Cmd
+import fr.lulu.unison.model.SessionSnapshot
+import fr.lulu.unison.model.QueueItem
+import fr.lulu.unison.model.PlayAnchor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -85,12 +89,100 @@ class RemoteTest {
         }
     }
 
-    private class Fake(@Volatile var now: Resume.Playing? = null) : Remote.Player {
+    private fun queue(id: String, playing: Boolean) = SessionSnapshot(
+        anchor = PlayAnchor(QueueItem("uid-$id", track.copy(id = id), "me"), 1_000, 0, playing),
+    )
+
+    /** Un faux lecteur : une file, et ce qu'on lui a demandé. [isMine] simule un invité quand faux. */
+    private inner class Fake(start: Resume.Playing? = null, private val isMine: Boolean = true) : Remote.Player {
+        @Volatile var queue: SessionSnapshot = start?.let { queue(it.track.id, it.playing) } ?: SessionSnapshot()
         val done = CopyOnWriteArrayList<Remote.Action>()
-        override fun playing() = now
+        fun current() = queue.anchor.item?.let { it.track.id to queue.anchor.playing }
+        override fun playing() = queue.anchor.item?.let { Resume.Playing(it.track, queue.anchor.positionMs, queue.anchor.playing) }
         override fun perform(action: Remote.Action) {
             done.add(action)
-            if (action == Remote.Action.Pause) now = now?.copy(playing = false)
+            if (action == Remote.Action.Pause) apply(Cmd.Pause)
+        }
+        override fun snapshot() = queue
+        override fun apply(cmd: Cmd) {
+            if (cmd == Cmd.Pause) queue = queue.copy(anchor = queue.anchor.copy(playing = false))
+            if (cmd is Cmd.PlayTracks) queue = queue(cmd.tracks.first().id, true)
+        }
+        override fun take(snapshot: SessionSnapshot) { queue = snapshot }
+        override fun mine() = isMine
+    }
+
+    @Test fun theQueueIsOnlySentAgainWhenItChanges() {
+        val playing = queue("a", true)
+        assertTrue(Remote.snapshotDue(null, playing, 0))
+        val later = playing.copy(anchor = playing.anchor.copy(positionMs = playing.anchor.positionMs + 60_000))
+        assertFalse(Remote.snapshotDue(playing to 0L, later, 60_000))
+        assertFalse(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 60_000))
+        assertTrue(Remote.snapshotDue(playing to 0L, queue("b", true), 1_000))
+        assertTrue(Remote.snapshotDue(queue("a", false) to 0L, queue("a", false), 120_000))
+    }
+
+    /** [Remote.Player.mine] renvoie faux pour un invité : le choix ne doit alors rien changer. */
+    @Test fun aGuestCannotChooseADevice() {
+        val account = Account(File(tmp.root, "account.json"), OkHttpClient(), "http://localhost", "key")
+        val remote = Remote(account, OkHttpClient(), "phone", "phone", "http://localhost", "key")
+        val player = Fake(Resume.Playing(track, 1_000, true), isMine = false)
+        remote.choose("pc", player)
+        assertEquals(null, remote.target.value)
+        assertEquals("a" to true, player.current())
+    }
+
+    /** Un fichier qui n'existe que sur ce téléphone ne peut pas suivre sur un autre appareil : il doit se mettre en
+     * pause au lieu de continuer à jouer tout seul pendant qu'on pilote la file (vide) de l'autre appareil. */
+    @Test fun aLocalOnlyTrackIsPausedWhenSwitchingDevice() {
+        val account = Account(File(tmp.root, "account.json"), OkHttpClient(), "http://localhost", "key")
+        val remote = Remote(account, OkHttpClient(), "phone", "phone", "http://localhost", "key")
+        val player = Fake(Resume.Playing(track.copy(id = "local:a"), 1_000, true))
+        remote.choose("pc", player)
+        assertEquals("pc", remote.target.value)
+        assertEquals("local:a" to false, player.current())
+    }
+
+    @Test fun playbackMovesToTheChosenDeviceAndBack() = runBlocking {
+        val relay = Relay()
+        val server = MockWebServer()
+        repeat(2) { server.enqueue(MockResponse.Builder().webSocketUpgrade(relay).build()) }
+        server.start()
+        val url = server.url("/").toString().trimEnd('/')
+        val file = File(tmp.root, "account.json")
+        file.writeText("""{"userId":"user-1","email":"a@b.c","accessToken":"t","refreshToken":"r","expiresAt":4000000000000}""")
+        val http = OkHttpClient()
+        fun remote(id: String) = Remote(Account(file, http, url, "key"), http, id, id, url, "key")
+        val pc = remote("pc")
+        val phone = remote("phone")
+        val pcPlayer = Fake()
+        val phonePlayer = Fake(Resume.Playing(track, 1_000, true))
+        // Un seul fil, comme dans l'app, où le choix et le lecteur passent par le fil principal.
+        val jobs = listOf(launch { pc.run(pcPlayer) }, launch { phone.run(phonePlayer) })
+        try {
+            withTimeout(10_000) {
+                while (phone.devices.value.none { it.id == "pc" && it.pickable }) delay(25)
+
+                // Choisi d'un seul côté : la musique passe sur le PC, qui n'a rien eu à faire.
+                phone.choose("pc", phonePlayer)
+                while (pcPlayer.current() != "a" to true) delay(25)
+                assertEquals("a" to false, phonePlayer.current())
+                while (phone.mirror.value.anchor.item?.track?.id != "a") delay(25)
+
+                // Un titre lancé depuis le téléphone part sur le PC.
+                phone.sendCmd("pc", Cmd.PlayTracks(listOf(track.copy(id = "b"))))
+                while (phone.mirror.value.anchor.item?.track?.id != "b") delay(25)
+                assertEquals("b" to true, pcPlayer.current())
+
+                // Retour sur le téléphone : il continue la lecture, le PC s'arrête.
+                phone.choose(null, phonePlayer)
+                assertEquals("b" to true, phonePlayer.current())
+                while (pcPlayer.current() != "b" to false) delay(25)
+            }
+        } finally {
+            jobs.forEach { it.cancelAndJoin() }
+            relay.sockets.forEach { it.close(1000, null) }
+            server.close()
         }
     }
 

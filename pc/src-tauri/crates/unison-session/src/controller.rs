@@ -185,7 +185,7 @@ impl Controller {
             let http = |info: unison_net::addon::StreamInfo| HttpSource::open(info.url.to_string(), info.headers, None);
             let mut id = id.to_string();
             // Fichier de l'ordinateur : lu là où il est.
-            let local = id.starts_with("local:");
+            let local = unison_library::local::is_local(&id);
             if local {
                 if let Some(path) = local2.get().and_then(|find| find(&id)) {
                     return std::fs::File::open(path).map(|f| Box::new(FileSource(f)) as _).map_err(|e| e.to_string());
@@ -549,6 +549,33 @@ impl Controller {
             let me = st.me.id.clone();
             let mut next = self.logic.apply(&st.snap, &Cmd::PlayAll { tracks: vec![track], index: 0, shuffle: false }, &me);
             next.anchor.position_ms = position_ms.max(0);
+            st.ctx = None;
+            st.snap = next.clone();
+            next
+        };
+        self.publish(snap);
+    }
+
+    /// Continue ici la lecture d'un autre appareil : sa file remplace la nôtre, à la position donnée par l'ancre.
+    pub fn take(&self, from: SessionSnapshot) {
+        if self.in_blind_test() {
+            return;
+        }
+        let snap = {
+            let mut st = self.st.lock().unwrap();
+            if matches!(st.role, Role::Guest) || st.snap.shared() {
+                return;
+            }
+            let mut next = st.snap.clone();
+            next.queue = from.queue;
+            next.history = from.history;
+            next.anchor = from.anchor;
+            next.anchor.host_time_ms = system_now();
+            next.repeat = from.repeat;
+            next.shuffle = from.shuffle;
+            next.autoplay = from.autoplay;
+            next.queue_order = from.queue_order;
+            next.version += 1;
             st.ctx = None;
             st.snap = next.clone();
             next

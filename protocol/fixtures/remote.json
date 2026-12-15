@@ -2,33 +2,39 @@
   "_comment": "Messages of the Realtime channel shared by the apps of one account (remote control and sync nudges). fromPc is exactly what the desktop app sends, fromAndroid exactly what the Android app sends; each app's tests check that it encodes its own list byte for byte (as JSON) and decodes both. Keys are the same message in both lists.",
   "fromPc": {
     "hello": { "kind": "hello", "from": "pc" },
-    "stateIdle": { "kind": "state", "from": "pc", "name": "Bureau", "track": null, "positionMs": 0, "playing": false },
+    "stateIdle": { "kind": "state", "from": "pc", "name": "Bureau", "track": null, "positionMs": 0, "playing": false, "v": 2 },
     "statePlaying": {
       "kind": "state", "from": "pc", "name": "Bureau",
       "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000, "explicit": false },
-      "positionMs": 10000, "playing": true
+      "positionMs": 10000, "playing": true, "v": 2
     },
     "play": { "kind": "command", "from": "pc", "to": "phone", "action": "play" },
     "pause": { "kind": "command", "from": "pc", "to": "phone", "action": "pause" },
     "next": { "kind": "command", "from": "pc", "to": "phone", "action": "next" },
     "previous": { "kind": "command", "from": "pc", "to": "phone", "action": "previous" },
     "seek": { "kind": "command", "from": "pc", "to": "phone", "action": "seek", "positionMs": 5000 },
+    "watch": { "kind": "watch", "from": "pc", "to": "phone" },
+    "cmd": { "kind": "cmd", "from": "pc", "to": "phone", "cmd": { "t": "playAll", "tracks": [{ "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000, "explicit": false }], "index": 0, "shuffle": false } },
+    "transfer": { "kind": "transfer", "from": "pc", "to": "phone", "snapshot": { "sessionId": "", "hostName": "", "transport": "LOCAL", "members": [], "queue": [{ "uid": "u", "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000, "explicit": false }, "addedBy": "me" }], "history": [], "anchor": { "item": { "uid": "u", "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000, "explicit": false }, "addedBy": "me" }, "positionMs": 5000, "hostTimeMs": 0, "playing": true }, "repeat": "ALL", "autoplay": true, "shuffle": false, "queueOrder": [], "version": 0 } },
     "changed": { "kind": "changed", "from": "pc" },
     "bye": { "kind": "bye", "from": "pc" }
   },
   "fromAndroid": {
     "hello": { "kind": "hello", "from": "pc" },
-    "stateIdle": { "kind": "state", "from": "pc", "name": "Bureau", "positionMs": 0, "playing": false },
+    "stateIdle": { "kind": "state", "from": "pc", "name": "Bureau", "positionMs": 0, "playing": false, "v": 2 },
     "statePlaying": {
       "kind": "state", "from": "pc", "name": "Bureau",
       "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000, "explicit": false },
-      "positionMs": 10000, "playing": true
+      "positionMs": 10000, "playing": true, "v": 2
     },
     "play": { "kind": "command", "from": "pc", "to": "phone", "action": "play" },
     "pause": { "kind": "command", "from": "pc", "to": "phone", "action": "pause" },
     "next": { "kind": "command", "from": "pc", "to": "phone", "action": "next" },
     "previous": { "kind": "command", "from": "pc", "to": "phone", "action": "previous" },
     "seek": { "kind": "command", "from": "pc", "to": "phone", "action": "seek", "positionMs": 5000 },
+    "watch": { "kind": "watch", "from": "pc", "to": "phone" },
+    "cmd": { "kind": "cmd", "from": "pc", "to": "phone", "cmd": { "t": "playAll", "tracks": [{ "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000 }] } },
+    "transfer": { "kind": "transfer", "from": "pc", "to": "phone", "snapshot": { "queue": [{ "uid": "u", "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000 }, "addedBy": "me" }], "anchor": { "item": { "uid": "u", "track": { "id": "a", "title": "Titre", "artist": "Artiste", "album": "Album", "cover": "https://example.com/a.jpg", "durationMs": 200000 }, "addedBy": "me" }, "positionMs": 5000, "playing": true }, "repeat": "ALL" } },
     "changed": { "kind": "changed", "from": "pc" },
     "bye": { "kind": "bye", "from": "pc" }
   }
