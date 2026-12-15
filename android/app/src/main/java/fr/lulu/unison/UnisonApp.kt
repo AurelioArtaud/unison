@@ -190,6 +190,16 @@ class AppGraph(private val app: Application) {
 
     /** Une demande faite pendant qu'on pilote [target] : envoyée là-bas, sauf pour un fichier de ce téléphone. */
     private fun forward(target: String, cmd: Cmd) {
+        // Un fichier de ce téléphone ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
+        when (cmd) {
+            is Cmd.AddTrack -> if (LocalTrackId.isLocal(cmd.track.id)) return
+            is Cmd.AddTracks -> {
+                val kept = cmd.tracks.filterNot { LocalTrackId.isLocal(it.id) }
+                if (kept.isEmpty()) return
+                if (kept.size != cmd.tracks.size) return remote.sendCmd(target, cmd.copy(tracks = kept))
+            }
+            else -> Unit
+        }
         val local = cmd is Cmd.PlayTracks && cmd.tracks.getOrNull(cmd.index)?.let { LocalTrackId.isLocal(it.id) } == true
         if (!local) return remote.sendCmd(target, cmd)
         remote.release()

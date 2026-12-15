@@ -86,7 +86,21 @@ pub fn snapshot(s: State<'_, AppState>) -> SessionSnapshot {
 #[tauri::command]
 pub fn dispatch(s: State<'_, AppState>, cmd: Cmd) {
     match s.remote.target() {
-        Some(device) => s.remote.send_cmd(&device, cmd),
+        Some(device) => {
+            // Un fichier de ce disque ne peut pas se jouer sur l'autre appareil : on ne l'ajoute pas à sa file.
+            let cmd = match cmd {
+                Cmd::Add { ref track, .. } if unison_library::local::is_local(&track.id) => return,
+                Cmd::AddMany { mut tracks, play_next, auto } => {
+                    tracks.retain(|t| !unison_library::local::is_local(&t.id));
+                    if tracks.is_empty() {
+                        return;
+                    }
+                    Cmd::AddMany { tracks, play_next, auto }
+                }
+                other => other,
+            };
+            s.remote.send_cmd(&device, cmd)
+        }
         None => s.ctl.dispatch(cmd),
     }
 }

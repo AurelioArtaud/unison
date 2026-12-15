@@ -32,6 +32,8 @@ const WATCH_EVERY_MS: i64 = 5_000;
 /// La file n'est renvoyée que quand elle change : elle pèse lourd sur le quota du serveur. Ce rappel rattrape un
 /// message perdu.
 const SNAPSHOT_EVERY_MS: i64 = 120_000;
+/// Deux envois de la file ne se suivent pas de plus près : un curseur tiré à la souris change la position à chaque tick.
+const SNAPSHOT_MIN_GAP_MS: i64 = 1_000;
 /// Au-delà, la file envoyée est coupée : un message du canal a une taille limite.
 const QUEUE_SENT: usize = 200;
 const HISTORY_SENT: usize = 20;
@@ -196,6 +198,9 @@ pub fn state_due(last: Option<&(Option<Playing>, i64)>, now: Option<&Playing>, a
 /// La file a-t-elle assez changé pour être renvoyée à ceux qui pilotent ?
 pub fn snapshot_due(last: Option<&(SessionSnapshot, i64)>, now: &SessionSnapshot, at: i64) -> bool {
     let Some((sent, sent_at)) = last else { return true };
+    if at - sent_at < SNAPSHOT_MIN_GAP_MS {
+        return false;
+    }
     let (a, b) = (&sent.anchor, &now.anchor);
     let expected = a.position_ms + if a.playing { at - sent_at } else { 0 };
     let ids = |s: &SessionSnapshot| s.queue.iter().map(|i| i.uid.clone()).collect::<Vec<_>>();

@@ -394,6 +394,8 @@ class Remote(
          * message perdu.
          */
         private const val SNAPSHOT_EVERY_MS = 120_000L
+        /** Deux envois de la file ne se suivent pas de plus près : un curseur tiré change la position à chaque tick. */
+        private const val SNAPSHOT_MIN_GAP_MS = 1_000L
         /** Au-delà, la file envoyée est coupée : un message du canal a une taille limite. */
         private const val QUEUE_SENT = 200
         private const val HISTORY_SENT = 20
@@ -412,6 +414,7 @@ class Remote(
         /** La file a-t-elle assez changé pour être renvoyée à ceux qui pilotent ? */
         fun snapshotDue(last: Pair<SessionSnapshot, Long>?, now: SessionSnapshot, at: Long): Boolean {
             val (sent, sentAt) = last ?: return true
+            if (at - sentAt < SNAPSHOT_MIN_GAP_MS) return false
             val a = sent.anchor
             val b = now.anchor
             val expected = a.positionMs + if (a.playing) at - sentAt else 0
