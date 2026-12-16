@@ -72,7 +72,7 @@
       {:else}
         <button class="line" class:active={i === active} class:past={lyr.synced && i < active} class:plain={!lyr.synced} data-i={i}
           onclick={() => lyr.synced && player.seek(line.timeMs)}>
-          {#if line.words}{#each line.words as w}<span class="w">{w.text}</span>{/each}{:else}<span class="lw">{line.text}</span>{/if}
+          {#if line.words}{#each line.words as w}<span class="w" data-t={w.text}>{w.text}</span>{/each}{:else}<span class="lw" data-t={line.text}>{line.text}</span>{/if}
         </button>
       {/if}
     {/each}
@@ -92,11 +92,17 @@
   .line.past { opacity: 0.4; }
   .line.active { opacity: 1; transform: scale(1); }
   .line.plain { opacity: 0.85; transform: none; font-size: 22px; font-weight: 650; cursor: default; padding: 5px 4px; }
-  .w, .lw { white-space: pre-wrap; --p: 0%; background: linear-gradient(90deg, #fff var(--p), rgba(255,255,255,0.55) var(--p)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .line.past .w, .line.plain .w { --p: 100%; }
-  .line.plain .lw { --p: 100%; }
-  .line:not(.active) .w { background-image: none; background: none; color: #fff; }
-  .line.active .w { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--c1) 55%, transparent)); }
+  /* Le surlignage du chant est une copie blanche du texte, révélée par clip-path : pas de background-clip: text ni de
+     filtre par mot, que WebKitGTK repeint mal quand --p change à chaque image (des carrés cachaient des bouts). */
+  .w, .lw { position: relative; white-space: pre-wrap; color: rgba(255,255,255,0.55); --p: 0%; }
+  .lw { display: block; }
+  .w::after, .lw::after { content: attr(data-t); position: absolute; left: 0; top: 0; white-space: pre-wrap; color: #fff; pointer-events: none;
+    clip-path: inset(0 calc(100% - var(--p)) 0 0); }
+  .lw::after { width: 100%; }
+  .line.past .w, .line.plain .w, .line.past .lw, .line.plain .lw { --p: 100%; }
+  .line:not(.active) .w { color: #fff; }
+  .line:not(.active) .w::after { display: none; }
+  .line.active .w { text-shadow: 0 0 14px color-mix(in srgb, var(--c1) 55%, transparent); }
   .interlude { display: flex; gap: 8px; padding: 14px 6px; opacity: 0.25; height: 52px; align-items: center; transition: opacity 0.4s; }
   .interlude.on { opacity: 1; }
   .interlude i { width: 11px; height: 11px; border-radius: 50%; background: #fff; }
