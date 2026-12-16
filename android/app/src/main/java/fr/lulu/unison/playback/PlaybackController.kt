@@ -55,6 +55,7 @@ import fr.lulu.unison.offline.OfflineSkipper
 import fr.lulu.unison.model.QueueItem
 import fr.lulu.unison.model.SessionSnapshot
 import fr.lulu.unison.session.Cmd
+import fr.lulu.unison.session.RemoteSession
 import fr.lulu.unison.session.SessionManager
 import fr.lulu.unison.source.StreamResolver
 import fr.lulu.unison.source.StreamUnavailableException
@@ -69,12 +70,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -175,6 +179,14 @@ class PlaybackController(
 
     /** Ce que voient la notification, le casque et l'écran verrouillé : leurs boutons agissent sur la session. */
     val sessionPlayer: Player by lazy { SessionPlayer(exo) }
+
+    /** Pendant qu'on pilote un autre appareil, ce qu'il joue : le lecteur d'ici est vide. */
+    private val remotePlayer: Player by lazy { RemoteControlPlayer(sessions.snapshot, scope, sessions::send) }
+
+    /** Le lecteur que le système montre (notification, écran verrouillé) : celui d'ici, ou le reflet de l'appareil piloté. */
+    val systemPlayer: Flow<Player> by lazy {
+        sessions.active.map { if (it is RemoteSession) remotePlayer else sessionPlayer }.distinctUntilChanged()
+    }
 
     fun start() {
         sessions.playerPosition = {

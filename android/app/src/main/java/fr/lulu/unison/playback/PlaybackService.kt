@@ -10,6 +10,11 @@ import androidx.media3.session.MediaSessionService
 import fr.lulu.unison.MainActivity
 import fr.lulu.unison.R
 import fr.lulu.unison.UnisonApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Expose le lecteur au système : notification, écran verrouillé, casque, Bluetooth, Android Auto.
@@ -18,6 +23,7 @@ import fr.lulu.unison.UnisonApp
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -31,6 +37,8 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, (application as UnisonApp).graph.playback.sessionPlayer)
             .setSessionActivity(open)
             .build()
+        // Pilote-t-on un autre appareil ? La notification montre alors ce qu'il joue, écran verrouillé compris.
+        scope.launch { (application as UnisonApp).graph.playback.systemPlayer.collect { session?.player = it } }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -41,6 +49,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.release()
         session = null
         super.onDestroy()
